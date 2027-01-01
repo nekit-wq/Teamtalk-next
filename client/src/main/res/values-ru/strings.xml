@@ -392,8 +392,8 @@
     <string name="pref_default_nickname">Аноним</string>
     <string name="pref_equalizer_summary">Настройка частотных полос, аудиоэффектов, шумоподавления и микрофона без переподключения к серверу</string>
     <string name="pref_equalizer_title">Эквалайзер и настройки микрофона (в реальном времени)</string>
-    <string name="pref_fork_desc_summary">TeamTalk Next для Android. Особенности: захват системного звука, защита от спама, гибкая настройка звуковых тем, администрирование сервера, бесшовное переключение сетей, обновленный дизайн и темная тема.</string>
-    <string name="pref_fork_desc_title">Описание форка</string>
+    <string name="pref_fork_desc_summary">TeamTalk Next — независимый Android-клиент на основе TeamTalk 5 от BearWare. Общайтесь в голосовых каналах, обменивайтесь сообщениями и файлами, показывайте экран или видео с камеры. Для разных серверов можно создать отдельные профили и переключаться между подключениями. Озвучивание событий и настройки микрофона помогают настроить общение под себя.</string>
+    <string name="pref_fork_desc_title">О TeamTalk Next</string>
     <string name="pref_header_antispam">Антиспам</string>
     <string name="pref_header_background_mgmt">Фоновый режим</string>
     <string name="pref_header_connection">Настройки Соединения</string>
@@ -500,7 +500,7 @@
     <string name="pref_summary_userleft_icon">Звуковое оповещение о покидании пользователем текущего канала</string>
     <string name="pref_summary_userloggedin_icon">Звуковое оповещение о входе пользователя</string>
     <string name="pref_summary_userloggedoff_icon">Звуковое оповещение о выходе пользователя</string>
-    <string name="pref_summary_voice_processing_checkbox">Подавление эффекта эхо и автоматическая регулировка уровня</string>
+    <string name="pref_summary_voice_processing_checkbox">Подавление эха и шума</string>
     <string name="pref_summary_vox_audio_icon">Звуковое оповещение о нажатии кнопки голосовой активации</string>
     <string name="pref_summary_vox_triggered_icon">Звуковое оповещение о включении / выключении передачи при голосовой активации</string>
     <string name="pref_title_a11y_volume">Использовать громкость речевых подсказок</string>
@@ -879,7 +879,7 @@
     <string name="welcome_battery_btn">2. Режим без ограничений</string>
     <string name="welcome_battery_granted">✓ Режим без ограничений включен.</string>
     <string name="welcome_battery_pending">Нажмите, чтобы отключить ограничения работы в фоне.</string>
-    <string name="welcome_description">модификация официального клиента teamtalk 5</string>
+    <string name="welcome_description">Независимый клиент для голосовых каналов TeamTalk 5 на Android</string>
     <string name="welcome_features">"• Защита от спама: автоматическое выключение подписки на спамеров с гибкой настройкой лимитов сообщений
 • Звуковые темы: настройка звуковых событий для различных действий и встроенный режим тишины
 • Администрирование: управление учетными записями, забаненными пользователями и свойствами сервера как на ПК
@@ -904,7 +904,7 @@
     <string name="welcome_settings_title">Базовые настройки</string>
     <string name="welcome_settings_tts_announcements">Включить голосовое озвучивание (синтезатор речи)</string>
     <string name="welcome_settings_vibrate">Вибрация при передаче голоса</string>
-    <string name="welcome_settings_voice_processing">Включить обработку голоса (эхоподавление, АРУ)</string>
+    <string name="welcome_settings_voice_processing">Включить обработку голоса (подавление эха и шума)</string>
     <string name="welcome_skip">Пропустить</string>
     <string name="welcome_title">Добро пожаловать в TeamTalk Next</string>
     <string name="pref_title_clientname_preset">Шаблон клиента / ОС</string>
@@ -1268,13 +1268,10 @@
     <string name="btn_cancel_connection">Отмена</string>
 
     <!-- Menu Sections -->
-    <string name="menu_section_channel_media">Канал и трансляция</string>
-    <string name="menu_section_recording">Запись звука</string>
     <string name="docked_recording_title">Запись разговора</string>
     <string name="docked_recording_paused">Пауза</string>
     <string name="docked_streaming_title">Трансляция медиа</string>
     <string name="docked_streaming_paused">Пауза</string>
-    <string name="menu_section_server_admin">Сервер и управление</string>
 
     <string name="profile_clone_postfix">Копия</string>
     <string name="button_close">Закрыть</string>
@@ -1394,6 +1391,7 @@
 
     <string name="pref_title_experimental_input_device">Выбор микрофона</string>
     <string name="pref_summary_experimental_input_device">Физический микрофон для голосовой связи</string>
+    <string name="pref_input_native">Нативный микрофон TeamTalk (по умолчанию)</string>
     <string name="pref_experimental_input_device_default_title">Системный по умолчанию</string>
     <string name="pref_experimental_input_device_default_summary">Автоматический выбор системой Android</string>
     <string name="pref_experimental_input_device_call_title">Микрофон звонка</string>
@@ -1509,7 +1507,7 @@
     <string name="plugin_install_btn">Установить плагин</string>
     <string name="plugin_reload_btn">Перезагрузить</string>
     <string name="plugin_empty_title">Нет установленных плагинов</string>
-    <string name="plugin_empty_desc">Нажмите «Установить» или поместите .jar/.dex плагины в папку:</string>
+    <string name="plugin_empty_desc">Нажмите «Установить» или поместите .plugin / папку / .jar в:</string>
     <string name="plugin_status_enabled">Включен</string>
     <string name="plugin_status_disabled">Отключен</string>
     <string name="plugin_status_error">Ошибка</string>
@@ -1528,6 +1526,7 @@
     <string name="plugin_err_main_class_not_found">Главный класс плагина «%s» не найден в DEX</string>
     <string name="plugin_err_main_class_invalid">Класс «%s» не реализует интерфейс Plugin</string>
     <string name="plugin_err_cannot_read_file">Не удалось прочитать выбранный файл</string>
+    <string name="plugin_details_btn">Подробнее</string>
     <string name="plugin_picker_error">Ошибка выбора файла: %s</string>
     <string name="btn_select_channel">Выбрать</string>
     <string name="hint_init_channel">Например: / или /Канал</string>
@@ -1602,6 +1601,9 @@
     <!-- Sound Themes System -->
     <string name="sound_theme_title">Звуковые темы</string>
     <string name="action_back">Назад</string>
+    <string name="menu_section_channel_media">Канал и трансляция</string>
+    <string name="menu_section_recording">Запись звука</string>
+    <string name="menu_section_server_admin">Сервер и управление</string>
     <string name="action_more_options">Ещё</string>
     <string name="sound_theme_create">Создать тему</string>
     <string name="sound_theme_create_title">Новая звуковая тема</string>
@@ -1696,4 +1698,116 @@
     <string name="settings_cat_about_desc">Версия клиента, разработчики и лицензия</string>
     <string name="settings_cat_debug">Отладка и логи</string>
     <string name="settings_cat_debug_desc">Журнал событий, отчеты об ошибках и диагностика</string>
+
+
+
+
+    <string name="camera_broadcast">Трансляция камеры</string>
+    <string name="camera_front">Фронтальная камера</string>
+    <string name="camera_back">Задняя камера</string>
+    <string name="camera_stop">Остановить камеру</string>
+    <string name="camera_hint">Выберите камеру для видеотрансляции</string>
+    <string name="camera_failed">Проверьте доступ к камере и право передавать видео в этом канале.</string>
+    <string name="stream_close">Закрыть окно</string>
+    <string name="stream_small">Свернуть</string>
+    <string name="stream_open">Открыть плеер</string>
+    <string name="stream_full">На весь экран</string>
+    <string name="stream_options">Трансляции и трафик</string>
+    <string name="stream_auto">Автоматически открывать входящее видео в плеере</string>
+    <string name="stream_saver">Экономия исходящего трафика</string>
+    <string name="stream_saver_hint">Меньше разрешение и до 8 кадров/с для видеотрансляции. Действует со следующего запуска.</string>
+    <string name="stream_voice_only">Принимать только голос и чат</string>
+    <string name="stream_voice_hint">Отключить приём камер, рабочих столов и медиа, включая музыку. Для применения переподключитесь к серверу.</string>
+    <string name="voice_panel_title">Голос и звук</string>
+    <string name="stream_pip">Картинка в картинке</string>
+    <string name="stream_pip_disabled">Разрешите режим «Картинка в картинке» для TeamTalk в настройках Android.</string>
+    <string name="screen_transport">Как передавать экран?</string>
+    <string name="screen_live">Плавное видео (VP8) · зрителям нужна подписка на видео</string>
+    <string name="screen_desktop">Рабочий стол · для подписчиков демонстрации экрана</string>
+    <string name="screen_rights">Для видеопоказа нужны права на передачу видео и рабочего стола. Для обычного показа достаточно прав на рабочий стол.</string>
+    <string name="mic_auto_fallback">Автопереключение микрофона</string>
+    <string name="mic_auto_fallback_hint">Если выбранный микрофон недоступен, использовать системный. Если отключено, передача остановится.</string>
+    <string name="mic_unavailable">Микрофон недоступен. Выберите другой микрофон в настройках звука.</string>
+    <string name="codec_format">Формат звука</string>
+    <string name="codec_quality">Качество и передача</string>
+    <string name="codec_disabled">Передача звука в этом канале отключена. Для голосового общения выберите аудиокодек.</string>
+    <string name="profiles_open">Открыть профиль</string>
+    <string name="profiles_current">Профили · %1$s</string>
+    <string name="profiles_invalid">Введите уникальное название от 1 до 64 символов.</string>
+    <string name="profiles_busy">Для смены профиля отключитесь от сервера и завершите запись и трансляцию.</string>
+    <string name="profiles_failed">Не удалось сохранить изменения профиля.</string>
+    <string name="profiles_clone_info">Будут скопированы настройки, список серверов и сохранённые пароли серверов и каналов. Учётные записи BearWare потребуется подключить отдельно.</string>
+    <string name="profiles_clean_info">Новый профиль начнёт работу со стандартными настройками и пустым списком серверов.</string>
+    <string name="multi_export">Экспорт профиля</string>
+    <string name="multi_all">Экспорт всех</string>
+    <string name="multi_done">Профили экспортированы.</string>
+    <string name="multi_failed">Не удалось экспортировать профили.</string>
+    <string name="multi_park">Оставить сервер в фоне</string>
+    <string name="multi_busy">Сначала завершите запись, трансляцию и передачу файлов.</string>
+    <string name="multi_connected">Подключён · %1$s</string>
+    <string name="multi_resume">Вернуться на сервер</string>
+    <string name="multi_disconnect">Отключить сервер</string>
+    <string name="multi_speech">Сервер %1$s. %2$s</string>
+    <string name="multi_lost">Соединение потеряно</string>
+    <string name="multi_count">Серверов в фоне: %1$d</string>
+    <string name="multi_list">Открыть список серверов</string>
+    <string name="multi_privacy">JSON содержит настройки, список серверов и сохранённые пароли серверов и каналов в открытом виде.</string>
+    <string name="quick_add">Подключить ещё один сервер</string>
+    <string name="quick_current">Текущий сервер %1$s. Профиль %2$s</string>
+    <string name="quick_open">Перейти на сервер %1$s. Профиль %2$s</string>
+    <string name="quick_pick">Выберите профиль для подключения</string>
+    <string name="setup_title">Мастер настройки</string>
+    <string name="setup_step">Шаг %1$d из %2$d</string>
+    <string name="setup_intro">Настройте свой профиль, звук и озвучивание. Разрешения можно выбрать по отдельности. Все параметры доступны и после первого запуска.</string>
+    <string name="setup_intro1">Общайтесь голосом и в чате, показывайте экран и передавайте файлы участникам канала.</string>
+    <string name="setup_intro2">Подключайтесь к нескольким серверам с разными профилями. Нажмите на название под вкладками, чтобы перейти на другой сервер.</string>
+    <string name="setup_intro3">Выберите, какие события озвучивать. При нескольких подключениях вы услышите название сервера перед событием.</string>
+    <string name="setup_identity">Как вас увидят</string>
+    <string name="setup_identity_hint">Ник и статус видны другим участникам. Настройки конкретного сервера могут заменить эти значения.</string>
+    <string name="setup_audio">Звук и связь</string>
+    <string name="setup_audio_hint">По умолчанию используется нативный микрофон TeamTalk. Конкретное устройство можно выбрать в настройках звука.</string>
+    <string name="setup_speech">Озвучивание событий</string>
+    <string name="setup_speech_hint">Выберите, что читать вслух. Текст личных сообщений могут услышать окружающие.</string>
+    <string name="setup_read">Разрешить озвучивание</string>
+    <string name="setup_chat">Сообщения</string>
+    <string name="setup_movement">Участники</string>
+    <string name="setup_connection">Подключение и экран</string>
+    <string name="setup_sound">Микрофон и вывод звука</string>
+    <string name="setup_permissions">Доступ к устройству</string>
+    <string name="setup_permissions_hint">Откройте доступ только для нужных функций. Любой пункт можно пропустить и настроить позже.</string>
+    <string name="setup_allow">Разрешить</string>
+    <string name="setup_allowed">Разрешено</string>
+    <string name="setup_settings">Открыть настройки</string>
+    <string name="setup_mic">Микрофон</string>
+    <string name="setup_mic_hint">Передача голоса в канал. Для прослушивания микрофон не нужен.</string>
+    <string name="setup_camera">Камера</string>
+    <string name="setup_camera_hint">Показывать видео с камеры другим участникам.</string>
+    <string name="setup_notify">Уведомления</string>
+    <string name="setup_notify_hint">Показывать состояние подключения, когда приложение свёрнуто.</string>
+    <string name="setup_bt">Устройства Bluetooth</string>
+    <string name="setup_bt_hint">Использовать подключённую гарнитуру во время разговора.</string>
+    <string name="setup_phone">Состояние звонка</string>
+    <string name="setup_phone_hint">Приостанавливать передачу голоса во время телефонного звонка.</string>
+    <string name="setup_battery">Работа в фоне</string>
+    <string name="setup_battery_hint">Если соединение прерывается при выключенном экране, проверьте ограничения батареи для TeamTalk Next.</string>
+    <string name="setup_ready">Первое подключение</string>
+    <string name="setup_ready_hint">Нажмите «Готово», затем выберите сервер из списка или добавьте свой кнопкой «+». Для входа понадобятся адрес сервера и данные, которые выдаёт администратор.</string>
+    <string name="setup_again">Вернуться к мастеру можно через «Настройки» → «О программе TeamTalk Next».</string>
+    <string name="profiles_hint">Каждый профиль хранит свои настройки и список серверов. Выберите профиль, чтобы открыть его или изменить.</string>
+    <string name="profiles_saved">Сохранённые профили</string>
+    <string name="profiles_actions">Управление</string>
+    <string name="profiles_more">Действия с профилем %1$s</string>
+    <string name="profiles_offline">Нет подключения</string>
+    <string name="profiles_main">Основной</string>
+    <string name="setup_storage">Аудиофайлы</string>
+    <string name="setup_storage_hint">Выбор аудиофайлов на устройстве для трансляции в канал.</string>
+    <string name="user_sheet_details">Сведения</string>
+    <string name="user_sheet_audio">Звук</string>
+    <string name="user_sheet_intercept">Перехват</string>
+    <string name="user_sheet_transmit">Разрешения на передачу</string>
+    <string name="user_sheet_moderation">Модерация</string>
+    <string name="user_sheet_close">Закрыть</string>
+    <string name="user_sheet_target">%1$s · %2$s</string>
+    <string name="user_sheet_unavailable">Пользователь недоступен или права изменились.</string>
+    <string name="user_sheet_failed">Сервер не принял команду.</string>
 </resources>

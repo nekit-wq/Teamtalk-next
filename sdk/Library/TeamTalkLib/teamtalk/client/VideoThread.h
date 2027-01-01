@@ -62,6 +62,7 @@ public:
 
     bool UpdateEncoder(const teamtalk::VideoCodec& codec);
 
+    void QueueLatest(const media::VideoFrame& frame);
     void QueueFrame(const media::VideoFrame& video_frame);
     void QueueFrame(ACE_Message_Block* mb_video);
 

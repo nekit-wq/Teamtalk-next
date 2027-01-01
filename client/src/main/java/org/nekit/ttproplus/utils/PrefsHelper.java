@@ -22,9 +22,10 @@
  */
 package org.nekit.ttproplus.utils;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.content.SharedPreferences;
-import androidx.preference.PreferenceManager;
 
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +34,7 @@ public class PrefsHelper {
     private final SharedPreferences prefs;
 
     public PrefsHelper(Context ctx) {
-        prefs = PreferenceManager.getDefaultSharedPreferences(ctx);
+        prefs = ProfileStore.settings(ctx);
     }
 
     public void put(String key, Object value) {

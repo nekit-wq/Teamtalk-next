@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/plugin_card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginStart="8dp"
     android:layout_marginEnd="8dp"
-    android:layout_marginTop="4dp"
-    android:layout_marginBottom="4dp"
-    app:cardCornerRadius="16dp"
+    android:layout_marginTop="5dp"
+    android:layout_marginBottom="5dp"
+    app:cardCornerRadius="20dp"
     app:cardElevation="0dp"
     app:strokeWidth="1dp"
     app:strokeColor="?attr/colorOutlineVariant"
@@ -17,13 +18,31 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical">
+
+            <!-- Plugin Type Icon Badge -->
+            <FrameLayout
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/chip_filter_unselected">
+
+                <TextView
+                    android:id="@+id/plugin_type_icon"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/colorPrimary"
+                    android:text="PY" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -43,6 +62,8 @@
                         android:layout_height="wrap_content"
                         android:textSize="16sp"
                         android:textStyle="bold"
+                        android:maxLines="1"
+                        android:ellipsize="end"
                         android:textColor="?android:attr/textColorPrimary"
                         android:text="Plugin Name" />
 
@@ -51,11 +72,12 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
-                        android:textSize="12sp"
-                        android:textColor="?attr/colorAccent"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:textColor="?attr/colorPrimary"
                         android:background="@drawable/chip_filter_unselected"
-                        android:paddingStart="6dp"
-                        android:paddingEnd="6dp"
+                        android:paddingStart="7dp"
+                        android:paddingEnd="7dp"
                         android:paddingTop="2dp"
                         android:paddingBottom="2dp"
                         android:text="v1.0.0" />
@@ -67,8 +89,10 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:textSize="12sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textColor="?android:attr/textColorSecondary"
-                    android:text="com.example.plugin • Author" />
+                    android:text="plugin_id • Author" />
             </LinearLayout>
 
             <com.google.android.material.materialswitch.MaterialSwitch
@@ -82,8 +106,11 @@
             android:id="@+id/plugin_description"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
+            android:layout_marginTop="10dp"
             android:textSize="13sp"
+            android:lineSpacingMultiplier="1.15"
+            android:maxLines="3"
+            android:ellipsize="end"
             android:textColor="?android:attr/textColorSecondary"
             android:text="Plugin description text goes here..." />
 
@@ -91,7 +118,9 @@
             android:id="@+id/plugin_error"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="8dp"
+            android:padding="8dp"
+            android:background="@drawable/chip_filter_unselected"
             android:textSize="12sp"
             android:textColor="#F44336"
             android:visibility="gone" />
@@ -100,8 +129,17 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="end"
+            android:gravity="end|center_vertical"
             android:layout_marginTop="8dp">
+
+            <TextView
+                android:id="@+id/plugin_format_badge"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="11sp"
+                android:textColor="?android:attr/textColorTertiary"
+                android:text="Python .plugin" />
 
             <Button
                 android:id="@+id/plugin_btn_action"
@@ -111,6 +149,14 @@
                 android:textSize="12sp"
                 android:text="@string/action_settings"
                 android:visibility="gone" />
+
+            <Button
+                android:id="@+id/plugin_btn_details"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:textSize="12sp"
+                android:text="@string/plugin_details_btn" />
 
             <Button
                 android:id="@+id/plugin_btn_delete"

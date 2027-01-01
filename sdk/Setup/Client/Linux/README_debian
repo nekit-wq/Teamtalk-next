@@ -1,5 +1,7 @@
 TeamTalk 5 for Linux
---------------------
+====================
+
+Check your audio backend and capture devices before launching the Linux client.
 
 TeamTalk 5 supports ALSA sound system and PulseAudio for audio and
 Video4Linux2 (V4L2) for video capture.

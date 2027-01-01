@@ -54,6 +54,7 @@ public class Preferences {
             PREF_SOUNDSYSTEM_VOICEPROCESSING = "voiceprocessing_checkbox",
             PREF_SOUNDSYSTEM_EXPERIMENTAL_CAPTURE_MODE = "experimental_capture_mode",
             PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE = "experimental_input_device",
+            PREF_MIC_AUTO_FALLBACK = "mic_auto_fallback",
             PREF_SOUNDSYSTEM_MIC_ENHANCEMENTS = "mic_enhancements_checkbox",
             PREF_SCREENSHARE_AUDIO_MODE = "screenshare_audio_mode",
             PREF_INTERNAL_AUDIO_GAIN = "internal_audio_gain_seekbar",

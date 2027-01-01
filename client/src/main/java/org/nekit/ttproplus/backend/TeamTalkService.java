@@ -1,5 +1,8 @@
 package org.nekit.ttproplus.backend;
 
+import org.nekit.ttproplus.data.ProfileStore;
+import org.nekit.ttproplus.data.TTSWrapper;
+
 import org.nekit.ttproplus.data.AntiSpamStore;
 
 import android.app.Notification;
@@ -33,7 +36,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import androidx.preference.PreferenceManager;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
 import android.telephony.PhoneStateListener;
@@ -73,6 +75,7 @@ import dk.bearware.TextMessage;
 import dk.bearware.User;
 import dk.bearware.UserAccount;
 import org.nekit.ttproplus.data.MicrophoneInputHelper;
+import org.nekit.ttproplus.data.MicrophoneRoute;
 import org.nekit.ttproplus.data.ScreenShareAudioHelper;
 import org.nekit.ttproplus.utils.ScreenShareManager;
 import dk.bearware.events.ClientEventListener;
@@ -204,6 +207,13 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     Map<Integer, User> users = new HashMap();
     Map<Integer, Vector<MyTextMessage>> usertxtmsgs = new HashMap();
     Vector<MyTextMessage> chatlogtxtmsgs = new Vector<>();
+    private boolean voiceOnly;
+    private static final int MEDIA_SUBSCRIPTIONS = dk.bearware.Subscription.SUBSCRIBE_VIDEOCAPTURE
+            | dk.bearware.Subscription.SUBSCRIBE_DESKTOP | dk.bearware.Subscription.SUBSCRIBE_MEDIAFILE
+            | dk.bearware.Subscription.SUBSCRIBE_INTERCEPT_VIDEOCAPTURE
+            | dk.bearware.Subscription.SUBSCRIBE_INTERCEPT_DESKTOP
+            | dk.bearware.Subscription.SUBSCRIBE_INTERCEPT_MEDIAFILE;
+
     Map<String, UserCached> usercache = new HashMap<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener mPrefListener = new SharedPreferences.OnSharedPreferenceChangeListener() { 
         @Override
@@ -219,12 +229,16 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                     || Preferences.PREF_BG_MGMT_SHOW_CHANNELS.equals(key)) && TeamTalkService.this.mFloatingWindowManager != null) {
                 TeamTalkService.this.mFloatingWindowManager.checkAndShow();
             }
-            if ("eq_mic_ns".equals(key) || "eq_mic_aec".equals(key) || "eq_mic_agc".equals(key) || key.startsWith(Preferences.PREF_EQ_MIC_BAND_PREFIX) || Preferences.PREF_SOUNDSYSTEM_VOICEPROCESSING.equals(key) || Preferences.PREF_SOUNDSYSTEM_SPEAKERPHONE.equals(key) || Preferences.PREF_SOUNDSYSTEM_MICROPHONEGAIN.equals(key) || Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_LEVEL.equals(key)) {
+            if ("eq_mic_ns".equals(key) || "eq_mic_aec".equals(key) || Preferences.PREF_EQ_MIC_AGC.equals(key)
+                    || Preferences.PREF_EQ_MIC_HW_EFFECTS.equals(key)
+                    || Preferences.PREF_EQ_DSP_ENGINE.equals(key)
+                    || "exp_mic_preamp_db".equals(key) || key.startsWith(Preferences.PREF_EQ_MIC_BAND_PREFIX) || Preferences.PREF_SOUNDSYSTEM_VOICEPROCESSING.equals(key) || Preferences.PREF_SOUNDSYSTEM_SPEAKERPHONE.equals(key) || Preferences.PREF_SOUNDSYSTEM_MICROPHONEGAIN.equals(key) || Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_LEVEL.equals(key) || Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_STOP_DELAY.equals(key)) {
                 TeamTalkService.this.applyRealTimeAudioProcessing();
             }
             if ((Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_CAPTURE_MODE.equals(key)
                     || Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE.equals(key)
-                    || Preferences.PREF_VOICE_CHANGER_MODE.equals(key)
+                    || Preferences.PREF_MIC_AUTO_FALLBACK.equals(key)
+                    || Preferences.PREF_SOUNDSYSTEM_MIC_ENHANCEMENTS.equals(key)
                     || Preferences.PREF_SOUNDSYSTEM_INPUT_SOURCE.equals(key)) && TeamTalkService.this.ttclient != null) {
                 TeamTalkService.this.reinitSoundInputDevice();
             }
@@ -448,7 +462,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     public float getAudioDuckingFactor() {
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         int levelPercent = 20;
         try {
             levelPercent = Integer.parseInt(pref.getString(Preferences.PREF_SOUNDSYSTEM_DUCKING_LEVEL, "20"));
@@ -457,7 +471,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     public synchronized void checkAudioDucking() {
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         if (!pref.getBoolean(Preferences.PREF_SOUNDSYSTEM_DUCKING_ENABLED, false)) {
             if (isAudioDucked) {
                 duckingHandler.removeCallbacks(unduckRunnable);
@@ -519,7 +533,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         }
 
         if (this.ttclient != null) {
-            SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+            SharedPreferences pref = ProfileStore.settings(getApplicationContext());
             int defaultMf = pref.getInt(Preferences.PREF_SOUNDSYSTEM_MEDIAFILE_VOLUME, 50);
             if (duck) {
                 if (this.mychannel != null) {
@@ -558,6 +572,107 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         }
     }
 
+    public final ServerHandoff.Queue switches = new ServerHandoff.Queue();
+    private final Map<String, BackgroundServer> background = new LinkedHashMap<>();
+    private TTSWrapper standbySpeaker;
+
+    public boolean hasBackgroundServers() { return !background.isEmpty(); }
+
+    public String backgroundLabel(String id) {
+        BackgroundServer session = background.get(id);
+        return session == null ? null : session.label();
+    }
+
+    public String foregroundSpeech(String text) {
+        if (background.isEmpty() || ttserver == null) return text;
+        String label = TextUtils.isEmpty(ttserver.servername) ? ttserver.ipaddr : ttserver.servername;
+        return getString(R.string.multi_speech, label, text);
+    }
+
+    void announceBackground(String id, String key, String state, String server, String text) {
+        TTSWrapper speaker = TTSWrapper.currentSpeaker();
+        if (speaker == null) {
+            if (standbySpeaker == null) standbySpeaker = new TTSWrapper(this,
+                    getSessionPreferences().getString("pref_speech_engine", TTSWrapper.defaultEngineName));
+            standbySpeaker.activate();
+            speaker = standbySpeaker;
+        }
+        String scoped = key == null ? null : id + "/" + key;
+        if (scoped == null || speaker.changed(scoped, state))
+            speaker.speakNamed(scoped, getString(R.string.multi_speech, server, text));
+    }
+
+    public boolean canPark() {
+        return ttserver != null && (ttclient.getFlags() & dk.bearware.ClientFlag.CLIENT_AUTHORIZED) != 0
+                && !isRecording() && !isStreamingMedia() && !isScreenSharingActive()
+                && !background.containsKey(new ProfileStore(this).current());
+    }
+
+    public boolean parkServer() {
+        if (!canPark()) return false;
+        String id = new ProfileStore(this).current();
+        TeamTalkBase idle = new TeamTalk5();
+        experimentalVoiceTransmissionRequested = false;
+        voiceActivationRequested = false;
+        stopExperimentalVoiceTransmission(true);
+        clearExperimentalAudioSessionModeIfIdle();
+        adjustMuteOnTx(false);
+        syncToUserCache();
+        background.put(id, new BackgroundServer(id, this, sessionPrivateDialogs));
+        // resetState only closes the new, idle client. The previous SDK instance keeps its socket and output.
+        ttclient = idle;
+        screenShareManager = new ScreenShareManager(this, idle);
+        resetState();
+        usercache.clear();
+        displayNotification(true);
+        return true;
+    }
+
+    public boolean restoreServer(String id) {
+        if (!new ProfileStore(this).current().equals(id) || ttserver != null) return false;
+        BackgroundServer b = background.remove(id);
+        if (b == null) return false;
+        if ((b.client.getFlags() & dk.bearware.ClientFlag.CLIENT_AUTHORIZED) == 0) {
+            b.close();
+            displayNotification(!background.isEmpty());
+            return false;
+        }
+        ttclient.closeTeamTalk();
+        ttclient = b.client;
+        screenShareManager = new ScreenShareManager(this, ttclient);
+        setServerEntry(b.server);
+        channels.putAll(b.channels);
+        users.putAll(b.users);
+        remoteFiles.putAll(b.files);
+        usertxtmsgs.putAll(b.privateChats);
+        chatlogtxtmsgs.addAll(b.chat);
+        sessionPrivateDialogs.putAll(b.dialogs);
+        voiceOnly = getSessionPreferences().getBoolean("stream_voice_only", false);
+        setMyChannel(channels.get(ttclient.getMyChannelID()));
+        acquireServiceLocks();
+        displayNotification(true);
+        return true;
+    }
+
+    public void disconnectBackground(String id) {
+        BackgroundServer b = background.remove(id);
+        if (b == null) return;
+        b.close();
+        displayNotification(ttserver != null || !background.isEmpty());
+        if (ttserver == null && background.isEmpty()) releaseServiceLocks();
+        switches.changed();
+    }
+
+    private void pollBackground() {
+        if (background.isEmpty()) return;
+        for (BackgroundServer b : new java.util.ArrayList<>(background.values())) {
+            if (!b.poll()) {
+                b.lost();
+                disconnectBackground(b.id);
+            }
+        }
+    }
+
     public void resetState() {
         this.manualDisconnect = true;
         this.isSeamlessReconnecting = false;
@@ -592,8 +707,8 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
             this.ttclient.disconnect();
         }
         this.ttserver = null;
-        displayNotification(false);
-        releaseServiceLocks();
+        displayNotification(!background.isEmpty());
+        if (background.isEmpty()) releaseServiceLocks();
         this.joinchannel = null;
         setMyChannel(null);
         this.activecmds.clear();
@@ -744,7 +859,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.screenShareManager = new ScreenShareManager(this, this.ttclient);
         this.mFloatingWindowManager = new FloatingWindowManager(this);
         this.mFloatingWindowManager.checkAndShow();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         prefs.registerOnSharedPreferenceChangeListener(this.mPrefListener);
         MicrophoneEqualizer.loadFromPreferences(prefs);
         acquireServiceLocks();
@@ -794,6 +909,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
             this.recordingSilenceHandler.removeCallbacksAndMessages(null);
         }
         stopScreenShare();
+        cancelNativeStart();
         if (this.screenShareManager != null) {
             this.screenShareManager.stopShare();
             this.screenShareManager = null;
@@ -809,11 +925,14 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         }
         unregisterNetworkCallback();
         stopEventLoop();
+        for (BackgroundServer b : background.values()) b.close();
+        background.clear();
+        if (standbySpeaker != null) standbySpeaker.shutdown();
         this.mEventHandler.unregisterListener(this);
         disablePhoneCallReaction();
         unwatchBluetoothHeadset();
         releaseServiceLocks();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         prefs.unregisterOnSharedPreferenceChangeListener(this.mPrefListener);
         if (this.mFloatingWindowManager != null) {
             this.mFloatingWindowManager.destroy();
@@ -835,20 +954,26 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         Channel channel = this.mychannel;
         ServerEntry serverEntry = this.ttserver;
         if (serverEntry == null) {
+            if (!background.isEmpty()) return getString(R.string.multi_count, background.size());
             return getString(R.string.app_name);
         }
         return channel != null ? String.format("%s / %s", serverEntry.servername, this.mychannel.szName) : serverEntry.servername;
     }
 
+    private Intent notificationScreen() {
+        return new Intent(this, ttserver == null ? org.nekit.ttproplus.gui.ServerListActivity.class : MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+    }
+
     public void displayNotification(boolean enabled) {
         Notification notification = this.widget;
         if (enabled) {
-            if (this.ttserver == null) {
+            if (this.ttserver == null && background.isEmpty()) {
                 return;
             }
             if (notification == null) {
                 this.notificationManager = (NotificationManager) getSystemService("notification");
-                Intent ui = new Intent(this, (Class<?>) MainActivity.class);
+                Intent ui = notificationScreen();
                 ui.setFlags(131072);
                 if (Build.VERSION.SDK_INT >= 26) {
                     NotificationChannel mChannel = new NotificationChannel(UI_CHANNEL_ID, "Teamtalk connection", 3);
@@ -873,7 +998,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                     builder.addAction(R.drawable.teamtalk_green, getString(R.string.action_stream_control), streamPi);
                 }
 
-                SharedPreferences pPrefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+                SharedPreferences pPrefs = ProfileStore.settings(getApplicationContext());
                 if (pPrefs.getBoolean("pref_performance_high_priority", true)) {
                     builder.setPriority(NotificationCompat.PRIORITY_HIGH);
                 }
@@ -893,6 +1018,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 return;
             }
             NotificationCompat.Builder builder = new NotificationCompat.Builder(this, this.widget)
+                    .setContentIntent(PendingIntent.getActivity(this, 0, notificationScreen(), 201326592))
                     .setContentText(getNotificationText());
             if (isStreamingMedia()) {
                 Intent streamIntent = new Intent(this, org.nekit.ttproplus.gui.StreamMediaActivity.class);
@@ -959,7 +1085,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
     public synchronized void acquireServiceLocks() {
         try {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+            SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
             boolean enableWakelock = prefs.getBoolean("pref_performance_cpu_wakelock", true);
             boolean enableWifiLock = prefs.getBoolean("pref_performance_wifi_lock", true);
 
@@ -1008,7 +1134,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private void adjustMuteOnTx(boolean txEnabled) {
-        if (PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getBoolean(Preferences.PREF_SOUNDSYSTEM_MUTE_ON_TRANSMISSION, false)) {
+        if (ProfileStore.settings(getApplicationContext()).getBoolean(Preferences.PREF_SOUNDSYSTEM_MUTE_ON_TRANSMISSION, false)) {
             boolean isMuted = isMute();
             if ((txEnabled && !isMuted) || (isMuted && !txEnabled && !this.permanentMuteState)) {
                 this.ttclient.setSoundOutputMute(txEnabled);
@@ -1077,7 +1203,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
         public void scheduleReconnectBluetoothScoAfterCall() {
         this.reconnectHandler.removeCallbacks(this.reconnectBluetoothScoAfterCall);
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         if (!prefs.getBoolean(Preferences.PREF_SOUNDSYSTEM_BLUETOOTH_HEADSET, false) || this.bluetoothHeadsetHelper == null || !this.bluetoothHeadsetHelper.isStarted()) {
             return;
         }
@@ -1101,7 +1227,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (this.bluetoothHeadsetHelper == null || !this.bluetoothHeadsetHelper.isStarted()) {
             return false;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         return prefs.getBoolean(Preferences.PREF_SOUNDSYSTEM_BLUETOOTH_HEADSET, false) && this.bluetoothHeadsetHelper.isHeadsetConnected() && this.bluetoothHeadsetHelper.isOnHeadsetSco();
     }
 
@@ -1168,14 +1294,14 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private void showRecordingToast(int resId) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         if (prefs.getBoolean(Preferences.PREF_RECORDING_SHOW_TOAST, true)) {
             Toast.makeText(getApplicationContext(), resId, Toast.LENGTH_SHORT).show();
         }
     }
 
     private void showRecordingToast(String message) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         if (prefs.getBoolean(Preferences.PREF_RECORDING_SHOW_TOAST, true)) {
             Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
         }
@@ -1190,7 +1316,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (this.isManualRecordingActive) {
             return;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         String silenceVal = prefs.getString(Preferences.PREF_RECORDING_SILENCE_PAUSE, "0");
         int timeoutSec = 0;
         try {
@@ -1261,7 +1387,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.recordingAccumulatedDurationMs = 0;
         this.recordingSessionSegments.clear();
         this.masterRecordingFile = null;
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         this.isContinuousSessionActive = "continuous".equals(prefs.getString(Preferences.PREF_RECORDING_SESSION_MODE, "stop"));
         this.lastVoiceActivityTime = SystemClock.elapsedRealtime();
         this.isRecordingPausedDueToSilence = false;
@@ -1278,7 +1404,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.recordingAccumulatedDurationMs = 0;
         this.recordingSessionSegments.clear();
         this.masterRecordingFile = null;
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         this.isContinuousSessionActive = "continuous".equals(prefs.getString(Preferences.PREF_RECORDING_SESSION_MODE, "stop"));
         this.lastVoiceActivityTime = SystemClock.elapsedRealtime();
         this.isRecordingPausedDueToSilence = false;
@@ -1294,7 +1420,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         String chanName = (this.mychannel != null && !TextUtils.isEmpty(this.mychannel.szName)) ? this.mychannel.szName : "Channel";
         File dir = Utils.getRecordingsDirectory(getApplicationContext(), srvName, chanName);
 
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         boolean multitrack = prefs.getBoolean(Preferences.PREF_RECORDING_MULTITRACK, false);
         if (multitrack) {
             SimpleDateFormat sdfFolder = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US);
@@ -1351,7 +1477,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.isRecording = this.ttclient.startRecordingMuxedStreams(StreamType.STREAMTYPE_VOICE | StreamType.STREAMTYPE_MEDIAFILE_AUDIO, this.mychannel.audiocodec, targetFile.getAbsolutePath(), audioFileFormat);
 
         if (this.isRecording) {
-            if (!isVoiceTransmitting() && !isVoiceTransmissionEnabled()) {
+            if (!isVoiceTransmitting() && !isVoiceTransmissionEnabled() && !isVoiceActivationEnabled()) {
                 try {
                     this.ttclient.closeSoundInputDevice();
                 } catch (Throwable ignored) {
@@ -1655,15 +1781,16 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     public boolean shouldShowRecordingDialog() {
-        return PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getBoolean(Preferences.PREF_RECORDING_SHOW_DIALOG, true);
+        return ProfileStore.settings(getApplicationContext()).getBoolean(Preferences.PREF_RECORDING_SHOW_DIALOG, true);
     }
 
     private void setMyChannel(Channel chan) {
+        if (chan == null) cancelNativeStart();
         this.mychannel = chan;
         this.talkingPeerUserIds.clear();
         checkAudioDucking();
         setupAudioPreprocessor();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         String sessionMode = prefs.getString(Preferences.PREF_RECORDING_SESSION_MODE, "stop");
         boolean isAutoContinue = "continuous".equals(sessionMode);
 
@@ -1742,8 +1869,33 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         return (this.ttclient.getFlags() & 32) != 0;
     }
 
+    public void reloadProfile(SharedPreferences previous) {
+        if (standbySpeaker != null) {
+            standbySpeaker.shutdown();
+            standbySpeaker = null;
+        }
+        previous.unregisterOnSharedPreferenceChangeListener(mPrefListener);
+        SharedPreferences prefs = getSessionPreferences();
+        prefs.registerOnSharedPreferenceChangeListener(mPrefListener);
+        usercache.clear();
+        experimentalVoiceTransmissionRequested = false;
+        voiceActivationRequested = false;
+        stopExperimentalVoiceTransmission(true);
+        clearExperimentalAudioSessionModeIfIdle();
+        MicrophoneEqualizer.loadFromPreferences(prefs);
+        try {
+            VoiceChanger.setVoiceChangerMode(Integer.parseInt(String.valueOf(prefs.getAll().get(Preferences.PREF_VOICE_CHANGER_MODE))));
+        } catch (NumberFormatException ignored) {
+            VoiceChanger.setVoiceChangerMode(0);
+        }
+        applyRealTimeAudioProcessing();
+        if (mFloatingWindowManager != null) mFloatingWindowManager.destroy();
+        mFloatingWindowManager = new FloatingWindowManager(this);
+        mFloatingWindowManager.checkAndShow();
+    }
+
     public SharedPreferences getSessionPreferences() {
-        return PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        return ProfileStore.settings(getApplicationContext());
     }
 
     private int getNextExperimentalVoiceStreamId() {
@@ -1757,8 +1909,11 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private float getExperimentalGainMultiplier() {
-        int gain = getSessionPreferences().getInt(Preferences.PREF_SOUNDSYSTEM_MICROPHONEGAIN, SoundLevel.SOUND_GAIN_DEFAULT);
-        return gain <= 0 ? 0.0f : (float) Math.min(4.0d, Math.max(0.0d, (double) gain / (double) SoundLevel.SOUND_GAIN_DEFAULT));
+        SharedPreferences prefs = getSessionPreferences();
+        int gain = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_MICROPHONEGAIN, SoundLevel.SOUND_GAIN_DEFAULT);
+        int preampDb = Math.max(0, Math.min(20, prefs.getInt("exp_mic_preamp_db", 0)));
+        double baseGain = Math.max(0.0, Math.min(4.0, (double) gain / SoundLevel.SOUND_GAIN_DEFAULT));
+        return (float) (baseGain * Math.pow(10.0, preampDb / 20.0));
     }
 
     private int getExperimentalPreferredSampleRate() {
@@ -1826,7 +1981,21 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         }
     }
 
+    private Runnable pendingNativeStart;
+
+    private void cancelNativeStart() {
+        if (pendingNativeStart != null) {
+            eventHandlerLooper.removeCallbacks(pendingNativeStart);
+            pendingNativeStart = null;
+        }
+    }
+
     public synchronized boolean startVoiceCapture(boolean vox) {
+        return startVoiceCapture(vox, true);
+    }
+
+    private synchronized boolean startVoiceCapture(boolean vox, boolean allowRetry) {
+        cancelNativeStart();
         TeamTalkBase client = this.ttclient;
         if (client == null || client.getMyChannelID() <= 0) {
             return false;
@@ -1850,26 +2019,66 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 }
             });
         }
-        // Always close native input & disable native transmission so OpenSL ES never touches the hardware mic
-        client.enableVoiceTransmission(false);
-        client.enableVoiceActivation(false);
-        client.closeSoundInputDevice();
-
-        applyExperimentalAudioSessionMode();
-
         SharedPreferences prefs = getSessionPreferences();
+        String inputDeviceId = MicrophoneInputHelper.getExperimentalInputDeviceId(prefs);
+        boolean micEnhance = prefs.getBoolean(Preferences.PREF_SOUNDSYSTEM_MIC_ENHANCEMENTS, false);
+        int voxLevel = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_LEVEL, 10);
+        int voxStopDelay = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_STOP_DELAY, 500);
+        applyExperimentalAudioSessionMode();
+        if (MicrophoneRoute.useNative(inputDeviceId, isScreenSharingActive(),
+                VoiceChanger.getMode() != VoiceChanger.Mode.OFF, micEnhance)) {
+            if (experimentalAudioCapture.isRunning() || experimentalAudioCapture.isActive(client)) {
+                experimentalAudioCapture.stop(client, true);
+            }
+            closeNativeInput(client);
+            if (client.initSoundInputDevice(getPreferredSoundInputDeviceId())) {
+                if (vox) {
+                    client.setVoiceActivationLevel(voxLevel);
+                    client.setVoiceActivationStopDelay(voxStopDelay);
+                }
+                if (vox ? client.enableVoiceActivation(true) : client.enableVoiceTransmission(true)) {
+                    return true;
+                }
+                // The SDK drains the previous inserted AudioBlock stream asynchronously.
+                if (allowRetry && (vox ? voiceActivationRequested : experimentalVoiceTransmissionRequested)) {
+                    closeNativeInput(client);
+                    int channel = client.getMyChannelID();
+                    pendingNativeStart = new Runnable() {
+                        @Override public void run() {
+                            synchronized (TeamTalkService.this) {
+                                if (pendingNativeStart != this) return;
+                                pendingNativeStart = null;
+                                if (client == ttclient && channel > 0 && channel == client.getMyChannelID()
+                                        && (vox ? voiceActivationRequested && !experimentalVoiceTransmissionRequested
+                                                : experimentalVoiceTransmissionRequested)) {
+                                    startVoiceCapture(vox, false);
+                                }
+                            }
+                        }
+                    };
+                    eventHandlerLooper.postDelayed(pendingNativeStart, 200);
+                    return true;
+                }
+            }
+            if (!prefs.getBoolean(Preferences.PREF_MIC_AUTO_FALLBACK, true)) {
+                closeNativeInput(client);
+                microphoneUnavailable();
+                return false;
+            }
+            Log.w("bearware", "Native microphone unavailable, using Android capture");
+        }
+        closeNativeInput(client);
+        if (MicrophoneRoute.NATIVE.equals(inputDeviceId)) {
+            inputDeviceId = MicrophoneInputHelper.EXPERIMENTAL_INPUT_DEVICE_DEFAULT;
+        }
         int sampleRate = getExperimentalPreferredSampleRate();
         int frameDurationMs = getExperimentalFrameDurationMs();
         int captureMode = MicrophoneInputHelper.getExperimentalCaptureMode(prefs);
-        String inputDeviceId = MicrophoneInputHelper.getExperimentalInputDeviceId(prefs);
         int streamId = getNextExperimentalVoiceStreamId();
         float gainMultiplier = getExperimentalGainMultiplier();
-        int voxLevel = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_LEVEL, 10);
-        int voxStopDelay = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_STOP_DELAY, 500);
 
         int screenAudioMode = ScreenShareAudioHelper.getAudioMode(prefs);
         this.experimentalAudioCapture.setScreenShareAudioMode(screenAudioMode);
-        boolean micEnhance = prefs.getBoolean(Preferences.PREF_SOUNDSYSTEM_MIC_ENHANCEMENTS, false);
         this.experimentalAudioCapture.setMicEnhancementEnabled(micEnhance);
 
         ExperimentalAudioCapture.Config config = new ExperimentalAudioCapture.Config(
@@ -1885,22 +2094,34 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         );
         boolean start = this.experimentalAudioCapture.start(client, config);
         if (!start) {
-            clearExperimentalAudioSessionModeIfIdle();
+            microphoneUnavailable();
             return false;
         }
         return true;
     }
 
+    void microphoneUnavailable() {
+        experimentalVoiceTransmissionRequested = false;
+        voiceActivationRequested = false;
+        stopExperimentalVoiceTransmission(true);
+        clearExperimentalAudioSessionModeIfIdle();
+        isMyselfTalking = false;
+        adjustMuteOnTx(false);
+        checkAudioDucking();
+        updateFloatingWindow();
+        Toast.makeText(this, R.string.mic_unavailable, Toast.LENGTH_LONG).show();
+    }
+
+    private static void closeNativeInput(TeamTalkBase client) {
+        client.enableVoiceTransmission(false);
+        client.enableVoiceActivation(false);
+        client.closeSoundInputDevice();
+    }
+
     public synchronized void stopExperimentalVoiceTransmission(boolean flushBlock) {
-        if (this.experimentalAudioCapture != null) {
-            this.experimentalAudioCapture.stop(this.ttclient, flushBlock);
-        }
-        if (this.ttclient != null) {
-            try {
-                this.ttclient.closeSoundInputDevice();
-            } catch (Throwable ignored) {
-            }
-        }
+        cancelNativeStart();
+        if (ttclient != null) closeNativeInput(ttclient);
+        if (experimentalAudioCapture != null) experimentalAudioCapture.stop(ttclient, flushBlock);
     }
 
     public boolean isVoiceTransmissionEnabled() {
@@ -1963,8 +2184,8 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 clearExperimentalAudioSessionModeIfIdle();
             }
         }
-        adjustMuteOnTx(enable || isVoiceTransmitting());
-        this.isMyselfTalking = enable || isVoiceTransmitting();
+        adjustMuteOnTx(isVoiceTransmitting());
+        this.isMyselfTalking = isVoiceTransmitting();
         checkAudioDucking();
         updateFloatingWindow();
     }
@@ -1979,7 +2200,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 startVoiceCapture(true);
             }
             if (this.onVoiceTransmissionToggleListener != null) {
-                this.onVoiceTransmissionToggleListener.onVoiceActivationToggle(true, false);
+                this.onVoiceTransmissionToggleListener.onVoiceActivationToggle(voiceActivationRequested, false);
             }
         } else {
             if (this.onVoiceTransmissionToggleListener != null) {
@@ -2094,20 +2315,12 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     public void startScreenShare(MediaProjection mediaProjection) {
-        if (this.screenShareManager == null) {
-            this.screenShareManager = new ScreenShareManager(this, new ScreenShareManager.ClientProvider() {
-                @Override
-                public List<TeamTalkBase> getClients() {
-                    return ttclient != null ? Collections.singletonList(ttclient) : Collections.<TeamTalkBase>emptyList();
-                }
-            });
-            this.screenShareManager.setOnStoppedBySystemListener(new ScreenShareManager.OnStoppedBySystemListener() {
-                @Override
-                public void onScreenShareStoppedBySystem() {
-                    onScreenShareStoppedBySystem();
-                }
-            });
-        }
+        startScreenShare(mediaProjection, false);
+    }
+
+    public void startScreenShare(MediaProjection mediaProjection, boolean asVideo) {
+        if (screenShareManager == null) screenShareManager = new ScreenShareManager(this, ttclient);
+        screenShareManager.setOnStoppedBySystemListener(this::onScreenShareStoppedBySystem);
         boolean isTx = isVoiceTransmissionEnabled();
         boolean isVox = isVoiceActivationEnabled();
         if (isTx || isVox) {
@@ -2116,13 +2329,11 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         setScreenSharingActive(true);
         setMediaProjection(mediaProjection);
         acquireServiceLocks();
-        this.screenShareManager.startShare(mediaProjection);
+        this.screenShareManager.startShare(mediaProjection, asVideo);
         if (isTx) {
             enableVoiceTransmission(true);
         } else if (isVox) {
             enableVoiceActivation(true);
-        } else {
-            enableVoiceTransmission(true);
         }
     }
 
@@ -2234,7 +2445,9 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     public void syncToUserCache(User user) {
         String cacheid = UserCached.getCacheID(user);
         if (!cacheid.isEmpty()) {
-            this.usercache.put(cacheid, new UserCached(user));
+            UserCached cached = new UserCached(user);
+            if (voiceOnly) cached.preserveSubscriptions(usercache.get(cacheid), MEDIA_SUBSCRIPTIONS);
+            this.usercache.put(cacheid, cached);
         }
     }
 
@@ -2248,7 +2461,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         UserCached userprop;
         String cacheid = UserCached.getCacheID(user);
         if (!cacheid.isEmpty() && (userprop = this.usercache.get(cacheid)) != null) {
-            userprop.sync(this.ttclient, user);
+            userprop.sync(this.ttclient, user, voiceOnly ? MEDIA_SUBSCRIPTIONS : 0);
         }
     }
 
@@ -2488,6 +2701,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 return;
             }
 
+            pollBackground();
             int events = 0;
             while (events < 100 && TeamTalkService.this.mEventHandler.processEvent(TeamTalkService.this.ttclient, 0)) {
                 events++;
@@ -2554,9 +2768,9 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.isScreenSharingActive = false;
         String nickname = this.ttserver.nickname;
         if (TextUtils.isEmpty(nickname)) {
-            nickname = PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getString(Preferences.PREF_GENERAL_NICKNAME, "");
+            nickname = ProfileStore.settings(getApplicationContext()).getString(Preferences.PREF_GENERAL_NICKNAME, "");
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         String clientName = prefs.getString(Preferences.PREF_GENERAL_CLIENTNAME, "");
 
         String fullClientName;
@@ -2577,6 +2791,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private void loginComplete() {
+        if (ttserver == null || ttclient == null || manualDisconnect) return;
         this.antispam_lists_loaded = false;
         ensureAntiSpamLists();
         applyIgnoreRulesToAllUsers();
@@ -2594,7 +2809,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 int chanid2 = this.ttclient.getChannelIDFromPath(useraccount.szInitChannel);
                 this.joinchannel = getChannels().get(Integer.valueOf(chanid2));
             }
-            boolean joinroot = PreferenceManager.getDefaultSharedPreferences(getApplicationContext()).getBoolean(Preferences.PREF_JOIN_ROOT_CHAN, true);
+            boolean joinroot = ProfileStore.settings(getApplicationContext()).getBoolean(Preferences.PREF_JOIN_ROOT_CHAN, true);
             if (joinroot && this.joinchannel == null) {
                 this.joinchannel = getChannels().get(Integer.valueOf(this.ttclient.getRootChannelID()));
                 if (this.joinchannel != null) {
@@ -2616,7 +2831,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (this.ttclient == null) {
             return;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         int dspEngine = prefs.getInt(Preferences.PREF_EQ_DSP_ENGINE, 0);
         boolean nsEnabled = prefs.getBoolean(Preferences.PREF_EQ_MIC_NS, false);
         boolean aecEnabled = prefs.getBoolean(Preferences.PREF_EQ_MIC_AEC, false);
@@ -2649,7 +2864,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                     ap.speexdsp.bEnableAGC = true;
                     ap.speexdsp.nGainLevel = this.mychannel.audiocfg.nGainLevel;
                 } else {
-                    ap.speexdsp.bEnableAGC = agcEnabled || vpEnabled;
+                    ap.speexdsp.bEnableAGC = agcEnabled;
                     ap.speexdsp.nGainLevel = prefs.getInt(Preferences.PREF_EQ_MIC_SPEEX_AGC_LEVEL, 8000);
                     ap.speexdsp.nMaxGainDB = prefs.getInt(Preferences.PREF_EQ_MIC_SPEEX_AGC_MAX_GAIN, 30);
                     ap.speexdsp.nMaxIncDBSec = 12;
@@ -2681,7 +2896,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                             ap.webrtc.gaincontroller2.fixeddigital.fGainDB = 49.9f * gainPercent;
                         }
                     } else {
-                        ap.webrtc.gaincontroller2.bEnable = agcEnabled || vpEnabled;
+                        ap.webrtc.gaincontroller2.bEnable = agcEnabled;
                         int agcMode = prefs.getInt(Preferences.PREF_EQ_MIC_AGC_MODE, 0);
                         if (agcMode == 1) {
                             int fixedGain = prefs.getInt(Preferences.PREF_EQ_MIC_AGC_FIXED_GAIN, 15);
@@ -2695,7 +2910,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                             int maxGain = prefs.getInt(Preferences.PREF_EQ_MIC_AGC_MAX_GAIN, 30);
                             int headroom = prefs.getInt(Preferences.PREF_EQ_MIC_AGC_HEADROOM, 5);
                             if (ap.webrtc.gaincontroller2.adaptivedigital != null) {
-                                ap.webrtc.gaincontroller2.adaptivedigital.bEnable = agcEnabled || vpEnabled;
+                                ap.webrtc.gaincontroller2.adaptivedigital.bEnable = agcEnabled;
                                 ap.webrtc.gaincontroller2.adaptivedigital.fHeadRoomDB = (float) headroom;
                                 ap.webrtc.gaincontroller2.adaptivedigital.fMaxGainDB = (float) maxGain;
                                 ap.webrtc.gaincontroller2.adaptivedigital.fInitialGainDB = Math.min((float) maxGain, 15.0f);
@@ -2711,7 +2926,10 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         SoundDeviceEffects sde = new SoundDeviceEffects();
         sde.bEnableDenoise = hwEffects && (nsEnabled || vpEnabled);
         sde.bEnableEchoCancellation = hwEffects && (aecEnabled || vpEnabled);
-        sde.bEnableAGC = hwEffects && (agcEnabled || vpEnabled);
+        sde.bEnableAGC = hwEffects && dspEngine == 2 && agcEnabled;
+        if (this.experimentalAudioCapture != null) {
+            this.experimentalAudioCapture.updateMicrophoneGain(getExperimentalGainMultiplier(), sde.bEnableAGC);
+        }
         try {
             this.ttclient.setSoundDeviceEffects(sde);
         } catch (Throwable ignored) {
@@ -2751,21 +2969,22 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
         int vox = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_LEVEL, 0);
         this.ttclient.setVoiceActivationLevel(vox);
+        this.ttclient.setVoiceActivationStopDelay(prefs.getInt(Preferences.PREF_SOUNDSYSTEM_VOICEACTIVATION_STOP_DELAY, 500));
     }
 
     @Override
     public void onConnectSuccess() {
+        ServerEntry server = ttserver;
+        if (server == null || ttclient == null || manualDisconnect) return;
         this.isSeamlessReconnecting = false;
         acquireServiceLocks();
-        if (this.ttserver == null) {
-            throw new AssertionError();
-        }
-        if (Utils.isWebLogin(this.ttserver.username)) {
+        if (Utils.isWebLogin(server.username)) {
             requestWebLoginAccessToken();
         } else {
             login();
         }
         updateFloatingWindow();
+        try { org.nekit.ttproplus.plugin.PluginManager.getInstance().onConnectSuccess(); } catch (Throwable ignored) {}
     }
 
     @Override
@@ -2791,11 +3010,13 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         Toast.makeText(this, getResources().getString(R.string.text_con_failed), 0).show();
         createReconnectTimer(5000L);
         updateFloatingWindow();
+        try { org.nekit.ttproplus.plugin.PluginManager.getInstance().onConnectFailed(); } catch (Throwable ignored) {}
     }
 
     @Override
     public void onConnectionLost() {
         stopScreenShare();
+        cancelNativeStart();
         if (this.manualDisconnect || this.ttserver == null) {
             return;
         }
@@ -2808,6 +3029,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         this.activecmds.clear();
         Toast.makeText(this, getResources().getString(R.string.text_con_lost), 1).show();
         createReconnectTimer(5000L);
+        try { org.nekit.ttproplus.plugin.PluginManager.getInstance().onConnectionLost(); } catch (Throwable ignored) {}
         MyTextMessage msg = MyTextMessage.createLogMsg(1073741824, getResources().getString(R.string.text_con_lost));
         getChatLogTextMsgs().add(msg);
         updateFloatingWindow();
@@ -2853,18 +3075,24 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
     @Override
     public void onCmdMyselfLoggedIn(int my_userid, UserAccount useraccount) {
+        voiceOnly = getSessionPreferences().getBoolean("stream_voice_only", false);
+        ServerEntry server = this.ttserver;
+        TeamTalkBase client = this.ttclient;
+        if (server == null || client == null || this.manualDisconnect) {
+            return;
+        }
         MyTextMessage msg = MyTextMessage.createLogMsg(Integer.MIN_VALUE, getResources().getString(R.string.text_cmd_loggedin));
         getChatLogTextMsgs().add(msg);
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getBaseContext());
+        SharedPreferences prefs = ProfileStore.settings(getBaseContext());
         int statusmode = 0;
-        String statusmsg = this.ttserver.statusmsg;
+        String statusmsg = server.statusmsg;
         if (TextUtils.isEmpty(statusmsg)) {
             statusmsg = prefs.getString(Preferences.PREF_GENERAL_STATUSMSG, "");
         }
         if (prefs.getBoolean(Preferences.PREF_GENERAL_GENDER, false)) {
             statusmode = 0 | 256;
         }
-        this.ttclient.doChangeStatus(statusmode, statusmsg);
+        client.doChangeStatus(statusmode, statusmsg);
         updateFloatingWindow();
     }
 
@@ -2881,10 +3109,10 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     public void onCmdUserLoggedIn(User user) {
         int cmdid;
         this.users.put(Integer.valueOf(user.nUserID), user);
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
-        int def_unsub = 0;
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
+        int def_unsub = voiceOnly ? MEDIA_SUBSCRIPTIONS : 0;
         if (!pref.getBoolean(Preferences.PREF_SUB_TEXTMESSAGE, true)) {
-            def_unsub = 0 | 1;
+            def_unsub |= 1;
         }
         if (!pref.getBoolean(Preferences.PREF_SUB_CHANMESSAGE, true)) {
             def_unsub |= 2;
@@ -2904,7 +3132,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (!pref.getBoolean(Preferences.PREF_SUB_MEDIAFILE, true)) {
             def_unsub |= 256;
         }
-        if ((user.uLocalSubscriptions & def_unsub) != 0 && (cmdid = this.ttclient.doUnsubscribe(user.nUserID, def_unsub)) > 0) {
+        if ((user.uLocalSubscriptions & def_unsub) != 0 && (cmdid = this.ttclient.doUnsubscribe(user.nUserID, user.uLocalSubscriptions & def_unsub)) > 0) {
             this.activecmds.put(cmdid, CmdComplete.CMD_COMPLETE_UNSUBSCRIBE);
         }
         String name = Utils.getDisplayName(getBaseContext(), user);
@@ -2912,6 +3140,11 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         getChatLogTextMsgs().add(msg);
         syncFromUserCache(user);
         applyIgnoreRulesToUser(user);
+        try {
+            if (this.ttclient != null && user.nUserID == this.ttclient.getMyUserID()) {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onLoggedOn(user);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -2924,6 +3157,11 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         MyTextMessage msg = MyTextMessage.createLogMsg(Integer.MIN_VALUE, name + " " + getResources().getString(R.string.text_cmd_userloggedout));
         getChatLogTextMsgs().add(msg);
         syncToUserCache(user);
+        try {
+            if (this.ttclient != null && user.nUserID == this.ttclient.getMyUserID()) {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onLoggedOut();
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -2944,7 +3182,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         }
         int myId = this.ttclient.getMyUserID();
         if (myId <= 0) return;
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         boolean hearMyself = pref.getBoolean(Preferences.PREF_CONNECTION_HEAR_MYSELF, false);
         if (hearMyself) {
             this.ttclient.doSubscribe(myId, 16);
@@ -2955,12 +3193,18 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
     @Override
     public void onCmdUserJoinedChannel(User user) {
+        ServerEntry server = ttserver;
+        TeamTalkBase client = ttclient;
+        if (server == null || client == null || manualDisconnect || user == null) return;
+        if (voiceOnly && (user.uLocalSubscriptions & MEDIA_SUBSCRIPTIONS) != 0)
+            ttclient.doUnsubscribe(user.nUserID, user.uLocalSubscriptions & MEDIA_SUBSCRIPTIONS);
         MyTextMessage msg;
         this.users.put(Integer.valueOf(user.nUserID), user);
         applyIgnoreRulesToUser(user);
-        if (this.ttserver.rememberLastChannel && user.nUserID == this.ttclient.getMyUserID() && this.joinchannel != null) {
-            this.ttserver.channel = this.ttclient.getChannelPath(this.joinchannel.nChannelID);
-            this.ttserver.chanpasswd = this.joinchannel.szPassword;
+        Channel joining = joinchannel;
+        if (server.rememberLastChannel && user.nUserID == client.getMyUserID() && joining != null) {
+            server.channel = client.getChannelPath(joining.nChannelID);
+            server.chanpasswd = joining.szPassword;
         }
         if (user.nUserID == this.ttclient.getMyUserID()) {
             applyHearMyselfSubscription();
@@ -2977,7 +3221,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
             MyTextMessage msg2 = MyTextMessage.createLogMsg(Integer.MIN_VALUE, name + " " + getResources().getString(R.string.text_cmd_userjoinchan));
             getChatLogTextMsgs().add(msg2);
         }
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         int mf_volume = pref.getInt(Preferences.PREF_SOUNDSYSTEM_MEDIAFILE_VOLUME, 50);
         if (this.isAudioDucked) {
             this.originalMediaFileVolumes.put(user.nUserID, mf_volume);
@@ -2991,6 +3235,13 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 syncFromUserCache(user);
             }
         }
+        try {
+            if (user.nUserID == this.ttclient.getMyUserID() && this.mychannel != null) {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onChannelJoined(this.mychannel);
+            } else {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onUserJoined(user);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -3014,6 +3265,14 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
             }
             getChatLogTextMsgs().add(msg);
         }
+        try {
+            Channel leftChan = getChannels().get(Integer.valueOf(channelid));
+            if (this.ttclient != null && user.nUserID == this.ttclient.getMyUserID() && leftChan != null) {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onChannelLeft(leftChan);
+            } else {
+                org.nekit.ttproplus.plugin.PluginManager.getInstance().onUserLeft(user);
+            }
+        } catch (Throwable ignored) {}
         if (user.nUserID == this.ttclient.getMyUserID()) {
             setMyChannel(null);
         }
@@ -3030,7 +3289,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (this.antispam_lists_loaded) {
             return;
         }
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         this.antispam_ignore_names.clear();
         for (String nick : pref.getStringSet(Preferences.PREF_ANTISPAM_IGNORE_LIST, java.util.Collections.<String>emptySet())) {
             String normalized = AntiSpamStore.normalizeNick(nick);
@@ -3059,7 +3318,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
     private boolean isIgnoredNick(String nick) {
         ensureAntiSpamLists();
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         return pref.getBoolean(Preferences.PREF_ANTISPAM_IGNORE_ENABLED, true)
                 && this.antispam_ignore_names.contains(AntiSpamStore.normalizeNick(nick));
     }
@@ -3092,7 +3351,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
         if (this.ttclient == null) {
             return;
         }
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         if (!pref.getBoolean(Preferences.PREF_ANTISPAM_IGNORE_UNSUB, true)) {
             return;
         }
@@ -3108,7 +3367,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private void punishSpam(int uid, String nick, int limit) {
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         this.antispam_triggered = true;
         this.antispam_blocked.add(Integer.valueOf(uid));
         boolean autoIgnore = pref.getBoolean(Preferences.PREF_ANTISPAM_AUTO_IGNORE, true) && !TextUtils.isEmpty(nick);
@@ -3146,7 +3405,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
                 }
             } catch (Throwable ignored) {}
         }
-        SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences pref = ProfileStore.settings(getApplicationContext());
         ensureAntiSpamLists();
         User sender = getUsers().get(Integer.valueOf(textmessage.nFromUserID));
         String fromNick = textmessage.szFromUsername;
@@ -3288,6 +3547,12 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
 
     @Override
     public void onVoiceActivation(boolean bVoiceActive) {
+        if (voiceActivationRequested && ttclient != null && (ttclient.getFlags() & dk.bearware.ClientFlag.CLIENT_SNDINPUT_READY) != 0) {
+            if (onVoiceTransmissionToggleListener != null) {
+                onVoiceTransmissionToggleListener.onVoiceActivationStateChanged(bVoiceActive);
+            }
+            if (bVoiceActive) checkAndTriggerAutoRecord();
+        }
         adjustMuteOnTx(bVoiceActive);
         updateFloatingWindow();
         this.isMyselfTalking = bVoiceActive;
@@ -3360,7 +3625,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
             String username = active != null ? active.username : "";
             String token = active != null ? active.token : "";
             if (username.isEmpty() || token.isEmpty()) {
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(TeamTalkService.this.getBaseContext());
+                SharedPreferences prefs = ProfileStore.settings(TeamTalkService.this.getBaseContext());
                 username = prefs.getString(Preferences.PREF_GENERAL_BEARWARE_USERNAME, "");
                 token = prefs.getString(Preferences.PREF_GENERAL_BEARWARE_TOKEN, "");
             }
@@ -3447,7 +3712,7 @@ public class TeamTalkService extends Service implements BluetoothHeadsetHelper.H
     }
 
     private void handleNetworkAvailable(Network network) {
-        boolean seamlessEnabled = PreferenceManager.getDefaultSharedPreferences(getApplicationContext())
+        boolean seamlessEnabled = ProfileStore.settings(getApplicationContext())
                 .getBoolean(Preferences.PREF_CONNECTION_SEAMLESS_RECONNECT, true);
         if (!seamlessEnabled) {
             this.activeNetwork = network;

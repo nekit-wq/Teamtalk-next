@@ -39,7 +39,7 @@ import java.util.regex.Matcher;
 public class TextMessageAdapter extends BaseAdapter {
 
     private Vector<MyTextMessage> messages;
-    private Vector<Integer> filteredIndices;
+    private ChatRows visible;
 
     private final LayoutInflater inflater;
     private final AccessibilityAssistant accessibilityAssistant;
@@ -62,7 +62,7 @@ public class TextMessageAdapter extends BaseAdapter {
     private long lastNotifyTime = 0;
     private boolean flushPending = false;
     private final Handler throttleHandler = new Handler(Looper.getMainLooper());
-    private int lastKnownSize = 0;
+    private final Runnable publish = this::flushNow;
 
     public TextMessageAdapter(Context context, AccessibilityAssistant accessibilityAssistant,
                               Vector<MyTextMessage> msgs, int myuserid) {
@@ -76,7 +76,7 @@ public class TextMessageAdapter extends BaseAdapter {
         inflater = LayoutInflater.from(context);
         this.accessibilityAssistant = accessibilityAssistant;
         messages = new Vector<>();
-        filteredIndices = new Vector<>();
+        visible = new ChatRows(messages, show_logs);
 
         TypedArray array = context.getTheme().obtainStyledAttributes(new int[] {
             android.R.attr.colorBackground,
@@ -100,36 +100,12 @@ public class TextMessageAdapter extends BaseAdapter {
     }
 
     public void setTextMessages(Vector<MyTextMessage> msgs) {
-        this.messages = msgs;
-        lastKnownSize = 0;
-        rebuildFilter();
-        super.notifyDataSetChanged();
-    }
-
-    private void rebuildFilter() {
-        filteredIndices.clear();
-        if(show_logs) {
-            for(int i = 0; i < messages.size(); i++)
-                filteredIndices.add(i);
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            throttleHandler.post(() -> setTextMessages(msgs));
+            return;
         }
-        else {
-            for(int i = 0; i < messages.size(); i++) {
-                MyTextMessage m = messages.get(i);
-                switch(m.nMsgType) {
-                    case MyTextMessage.MSGTYPE_LOG_ERROR :
-                    case MyTextMessage.MSGTYPE_LOG_INFO :
-                        break;
-                    default :
-                        filteredIndices.add(i);
-                        break;
-                }
-            }
-        }
-        lastKnownSize = messages.size();
-    }
-
-    Vector<MyTextMessage> getRawMessages() {
-        return messages;
+        messages = msgs == null ? new Vector<>() : msgs;
+        flushNow();
     }
 
     public void setMyUserID(int userid) {
@@ -137,19 +113,22 @@ public class TextMessageAdapter extends BaseAdapter {
     }
 
     public void showLogMessages(boolean enable) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            throttleHandler.post(() -> showLogMessages(enable));
+            return;
+        }
         show_logs = enable;
-        rebuildFilter();
         flushNow();
     }
 
     @Override
     public int getCount() {
-        return filteredIndices.size();
+        return visible.size();
     }
 
     @Override
     public Object getItem(int position) {
-        return messages.get(filteredIndices.get(position));
+        return visible.at(position);
     }
 
     @Override
@@ -205,8 +184,11 @@ public class TextMessageAdapter extends BaseAdapter {
 
     @Override
     public int getItemViewType(int position) {
-        MyTextMessage txtmsg = (MyTextMessage) getItem(position);
-        if (txtmsg == null) return VIEW_TYPE_LOG;
+        return viewType(visible.at(position));
+    }
+
+    private static int viewType(MyTextMessage txtmsg) {
+        if (txtmsg == null) return IGNORE_ITEM_VIEW_TYPE;
         switch (txtmsg.nMsgType) {
             case TextMsgType.MSGTYPE_CHANNEL:
             case TextMsgType.MSGTYPE_BROADCAST:
@@ -221,14 +203,19 @@ public class TextMessageAdapter extends BaseAdapter {
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
-        MyTextMessage txtmsg = (MyTextMessage) getItem(position);
-        int viewType = getItemViewType(position);
+        MyTextMessage txtmsg = visible.at(position);
+        if (txtmsg == null) {
+            View empty = new View(parent.getContext());
+            empty.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            return empty;
+        }
+        int viewType = viewType(txtmsg);
         int bg_color = Color.BLACK, text_color = Color.WHITE;
 
         switch (viewType) {
             case VIEW_TYPE_USER: {
                 UserMsgViewHolder holder;
-                if (convertView == null) {
+                if (convertView == null || !(convertView.getTag() instanceof UserMsgViewHolder)) {
                     convertView = inflater.inflate(R.layout.item_textmsg, parent, false);
                     holder = new UserMsgViewHolder();
                     holder.name = convertView.findViewById(R.id.name_text);
@@ -260,7 +247,7 @@ public class TextMessageAdapter extends BaseAdapter {
             }
             case VIEW_TYPE_SERVER: {
                 ServerMsgViewHolder holder;
-                if (convertView == null) {
+                if (convertView == null || !(convertView.getTag() instanceof ServerMsgViewHolder)) {
                     convertView = inflater.inflate(R.layout.item_textmsg_srvinfo, parent, false);
                     holder = new ServerMsgViewHolder();
                     holder.logmsg = convertView.findViewById(R.id.srvname_text);
@@ -293,7 +280,7 @@ public class TextMessageAdapter extends BaseAdapter {
             case VIEW_TYPE_LOG:
             default: {
                 LogMsgViewHolder holder;
-                if (convertView == null) {
+                if (convertView == null || !(convertView.getTag() instanceof LogMsgViewHolder)) {
                     convertView = inflater.inflate(R.layout.item_textmsg_logmsg, parent, false);
                     holder = new LogMsgViewHolder();
                     holder.logmsg = convertView.findViewById(R.id.logmsg_text);
@@ -337,60 +324,38 @@ public class TextMessageAdapter extends BaseAdapter {
         return convertView;
     }
 
-    private boolean isLogMsg(MyTextMessage m) {
-        return m.nMsgType == MyTextMessage.MSGTYPE_LOG_ERROR ||
-               m.nMsgType == MyTextMessage.MSGTYPE_LOG_INFO;
-    }
-
     @Override
     public void notifyDataSetChanged() {
-        if(messages.size() < lastKnownSize) {
-            rebuildFilter();
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            throttleHandler.post(this::notifyDataSetChanged);
+            return;
         }
-        else {
-            for(int i = lastKnownSize; i < messages.size(); i++) {
-                if(show_logs || !isLogMsg(messages.get(i)))
-                    filteredIndices.add(i);
-            }
-            lastKnownSize = messages.size();
-        }
-        throttledNotify();
-    }
-
-    private void throttledNotify() {
-        long now = SystemClock.uptimeMillis();
-        if(now - lastNotifyTime >= THROTTLE_MS) {
-            lastNotifyTime = now;
-            flushPending = false;
-            if (accessibilityAssistant != null) {
-                accessibilityAssistant.lockEvents();
-            }
-            super.notifyDataSetChanged();
-            if(autoScroll && listView != null && filteredIndices.size() > 0)
-                listView.setSelection(filteredIndices.size() - 1);
-            if (accessibilityAssistant != null) {
-                accessibilityAssistant.unlockEvents();
-            }
-        }
-        else if(!flushPending) {
+        long due = lastNotifyTime + THROTTLE_MS;
+        if (SystemClock.uptimeMillis() >= due) {
+            flushNow();
+        } else if (!flushPending) {
             flushPending = true;
-            throttleHandler.postAtTime(this::flushNow, lastNotifyTime + THROTTLE_MS);
+            throttleHandler.postAtTime(publish, due);
         }
     }
 
     private void flushNow() {
+        if (flushPending) throttleHandler.removeCallbacks(publish);
         flushPending = false;
         lastNotifyTime = SystemClock.uptimeMillis();
-        if (accessibilityAssistant != null) {
-            accessibilityAssistant.lockEvents();
-        }
-        super.notifyDataSetChanged();
-        if(autoScroll && listView != null && filteredIndices.size() > 0)
-            listView.setSelection(filteredIndices.size() - 1);
-        if (accessibilityAssistant != null) {
-            accessibilityAssistant.unlockEvents();
+        ChatRows next = new ChatRows(messages, show_logs);
+        if (accessibilityAssistant != null) accessibilityAssistant.lockEvents();
+        try {
+            // Keep the old count and rows until the very same UI turn as the notification.
+            visible = next;
+            super.notifyDataSetChanged();
+            if (autoScroll && listView != null && visible.size() > 0)
+                listView.setSelection(visible.size() - 1);
+        } finally {
+            if (accessibilityAssistant != null) accessibilityAssistant.unlockEvents();
         }
     }
+
     public void showMessageInteractionDialog(final Context context, MyTextMessage txtmsg) {
         final String messageText = txtmsg.szMessage;
         if (messageText == null) {

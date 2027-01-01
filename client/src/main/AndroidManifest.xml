@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     >
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
@@ -35,7 +38,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"></uses-permission>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"></uses-permission>
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false"></uses-feature>
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" android:maxSdkVersion="35" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -51,7 +54,7 @@
 
     <application
         android:name=".gui.TeamTalkApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:icon="@drawable/ic_launcher"
@@ -156,7 +159,9 @@
 
         <activity
             android:name=".gui.MainActivity"
-            android:configChanges="orientation|screenSize"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:label="@string/title_activity_main"
             android:launchMode="singleTop"
             android:windowSoftInputMode="stateUnchanged|adjustResize"
@@ -190,6 +195,7 @@
 
         <activity
             android:name=".gui.UserPropActivity"
+            android:theme="@style/AppTheme.UserSheet"
             android:label="@string/title_activity_user_prop"
             android:exported="false">
         </activity>
@@ -214,6 +220,12 @@
             android:label="@string/title_activity_preferences"
             android:exported="false">
         </activity>
+
+        <activity
+            android:name=".gui.ProfileManagerActivity"
+            android:label="@string/profile_manager_title"
+            android:theme="@style/AppTheme.NoActionBar"
+            android:exported="false" />
 
         <activity
             android:name=".gui.ProfileActivity"
@@ -313,7 +325,7 @@
 
         <receiver android:name=".gui.MediaButtonEventReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter android:priority="2147483647">
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>

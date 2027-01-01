@@ -1,10 +1,11 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Color;
-import androidx.preference.PreferenceManager;
 import androidx.appcompat.app.AppCompatDelegate;
 import org.nekit.ttproplus.R;
 
@@ -88,7 +89,7 @@ public class ThemeHelper {
     }
 
     public static void applyTheme(Context context) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String theme = prefs.getString(THEME_PREF_KEY, "dark");
         int targetMode;
         switch (theme) {
@@ -124,7 +125,7 @@ public class ThemeHelper {
     }
 
     public static int getPrimaryColor(Context context) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String customHex = prefs.getString(ACCENT_COLOR_CUSTOM_HEX_KEY, null);
         if (customHex != null && !customHex.isEmpty()) {
             try {

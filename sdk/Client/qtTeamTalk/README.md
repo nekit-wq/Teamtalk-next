@@ -1,4 +1,8 @@
-# TeamTalk 5 client application based on [Qt Framework](http://www.qt.io)
+# Qt desktop client
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+Use a desktop participant to check incoming voice, camera frames and screen updates from Android.
 
 Here are the instructions on how to build the TeamTalk 5 Qt client.
 

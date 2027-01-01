@@ -1,4 +1,8 @@
-# TeamTalk 5 Java Client
+# Java client example
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+Use this desktop client to exercise Java bindings independently of Android. Match the JVM architecture to the JNI library.
 
 Build Java client application by downloading either TeamTalk 5
 Standard Edition or TeamTalk 5 Professional Edition from

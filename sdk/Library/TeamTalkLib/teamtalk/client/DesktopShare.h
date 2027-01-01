@@ -31,6 +31,7 @@
 #include <ace/SString.h>
 #include <ace/Task.h>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <set>
@@ -56,8 +57,7 @@ namespace teamtalk {
         int svc() override;
 
     private:
-        void CompressDirtyBlocks(map_blocks_t& blocks);
-        bool CompressBlock(int block_no, std::vector<char>& outbuf);
+        void CompressDirtyBlocks(map_blocks_t& blocks, const std::set<uint16_t>& ignored);
 
         //the grid of blocks
         map_blocks_t m_blocks;
@@ -78,7 +78,7 @@ namespace teamtalk {
         //my userid
         int m_userid = 0;
         //abort thread
-        bool m_abort = false;
+        std::atomic<bool> m_abort{false};
         //max packet data size
         uint16_t m_max_chunk_size = 0, m_max_payload_size = 0;
     };

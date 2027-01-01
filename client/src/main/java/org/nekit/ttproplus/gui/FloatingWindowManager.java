@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.app.Activity;
 import android.app.Application;
 import android.os.Bundle;
@@ -12,7 +14,6 @@ import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import androidx.preference.PreferenceManager;
 import android.provider.Settings;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
@@ -115,7 +116,7 @@ public class FloatingWindowManager {
         this.service = service;
         this.context = service.getApplicationContext();
         this.windowManager = (WindowManager) this.context.getSystemService(Context.WINDOW_SERVICE);
-        this.prefs = PreferenceManager.getDefaultSharedPreferences(this.context);
+        this.prefs = ProfileStore.settings(this.context);
         initView();
         if (this.context instanceof Application) {
             ((Application) this.context).registerActivityLifecycleCallbacks(this.activityLifecycleCallbacks);
@@ -926,7 +927,7 @@ public class FloatingWindowManager {
 
     private List<ServerEntry> getSavedServersHelper() {
         List<ServerEntry> savedServers = new ArrayList<>();
-        SharedPreferences pref = this.context.getSharedPreferences("serverlist", 0);
+        SharedPreferences pref = ProfileStore.servers(this.context);
         for (int i = 0; !pref.getString(i + ServerEntry.KEY_SERVERNAME, "").isEmpty(); i++) {
             ServerEntry entry = new ServerEntry();
             entry.servername = pref.getString(i + ServerEntry.KEY_SERVERNAME, "");

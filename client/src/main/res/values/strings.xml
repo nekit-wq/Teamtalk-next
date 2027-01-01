@@ -399,8 +399,8 @@ By: %3$s"</string>
     <string name="pref_default_nickname">NoName</string>
     <string name="pref_equalizer_summary">Adjust frequency bands, hardware audio effects, noise suppression and microphone gain in real time</string>
     <string name="pref_equalizer_title">Real-time Equalizer &amp; Microphone Settings</string>
-    <string name="pref_fork_desc_summary">TeamTalk Next for Android. Features: system audio capture, spam protection, flexible sound themes, server administration, seamless network switching, updated modern design, and dark theme.</string>
-    <string name="pref_fork_desc_title">Fork Description</string>
+    <string name="pref_fork_desc_summary">TeamTalk Next is an independent Android client based on TeamTalk 5 by BearWare. Join voice channels, chat, send files and share your screen or camera. Create profiles for different servers and switch between live connections. Choose which events to hear and adjust microphone settings for each profile.</string>
+    <string name="pref_fork_desc_title">About TeamTalk Next</string>
     <string name="pref_header_antispam">Anti-Spam</string>
     <string name="pref_header_background_mgmt">Background Mode</string>
     <string name="pref_header_connection">Connection</string>
@@ -507,7 +507,7 @@ By: %3$s"</string>
     <string name="pref_summary_userleft_icon">Play sound when user leaves the current channel</string>
     <string name="pref_summary_userloggedin_icon">Play sound when an user logs in</string>
     <string name="pref_summary_userloggedoff_icon">Play sound when an user logs off</string>
-    <string name="pref_summary_voice_processing_checkbox">Use echo cancellation and automatic gain control</string>
+    <string name="pref_summary_voice_processing_checkbox">Use echo cancellation and noise suppression</string>
     <string name="pref_summary_vox_audio_icon">Play sound when voice activation button is pressed</string>
     <string name="pref_summary_vox_triggered_icon">Play sound when voice activation is triggered</string>
     <string name="pref_title_a11y_volume">Use accessibility stream volume</string>
@@ -886,7 +886,7 @@ By: %3$s"</string>
     <string name="welcome_battery_btn">2. Enable Unrestricted Mode</string>
     <string name="welcome_battery_granted">✓ Unrestricted battery mode active.</string>
     <string name="welcome_battery_pending">Press to disable battery optimization for background recording.</string>
-    <string name="welcome_description">modification of the official teamtalk 5 client</string>
+    <string name="welcome_description">An independent Android client for TeamTalk 5 voice channels</string>
     <string name="welcome_features">"• Spam protection: automatically unsubscribes from spammers with configurable message limits
 • Sound themes: customize sound events for actions, or use the silent mode
 • Administration: manage accounts, banned users, and server settings like on PC
@@ -911,7 +911,7 @@ By: %3$s"</string>
     <string name="welcome_settings_title">Basic Settings</string>
     <string name="welcome_settings_tts_announcements">Enable text-to-speech announcements</string>
     <string name="welcome_settings_vibrate">Vibrate on voice transmission</string>
-    <string name="welcome_settings_voice_processing">Enable voice processing (AEC, AGC, Denoiser)</string>
+    <string name="welcome_settings_voice_processing">Enable voice processing (echo and noise suppression)</string>
     <string name="welcome_skip">Skip</string>
     <string name="welcome_title">Welcome to TeamTalk Next</string>
     <string name="pref_title_clientname_preset">Client Preset / OS</string>
@@ -1272,13 +1272,10 @@ By: %3$s"</string>
     <string name="btn_cancel_connection">Cancel</string>
 
     <!-- Menu Sections -->
-    <string name="menu_section_channel_media">Channel &amp; Broadcast</string>
-    <string name="menu_section_recording">Audio Recording</string>
     <string name="docked_recording_title">Audio Recording</string>
     <string name="docked_recording_paused">Paused</string>
     <string name="docked_streaming_title">Media Stream</string>
     <string name="docked_streaming_paused">Paused</string>
-    <string name="menu_section_server_admin">Server &amp; Management</string>
 
     <string name="profile_clone_postfix">Copy</string>
     <string name="button_close">Close</string>
@@ -1398,6 +1395,7 @@ By: %3$s"</string>
 
     <string name="pref_title_experimental_input_device">Preferred input device</string>
     <string name="pref_summary_experimental_input_device">Choose which Android input device TeamTalk should prefer</string>
+    <string name="pref_input_native">Native TeamTalk microphone (default)</string>
     <string name="pref_experimental_input_device_default_title">System default</string>
     <string name="pref_experimental_input_device_default_summary">Let Android choose the current input device automatically</string>
     <string name="pref_experimental_input_device_call_title">Call microphone</string>
@@ -1513,7 +1511,7 @@ By: %3$s"</string>
     <string name="plugin_install_btn">Install Plugin</string>
     <string name="plugin_reload_btn">Reload</string>
     <string name="plugin_empty_title">No Plugins Installed</string>
-    <string name="plugin_empty_desc">Tap Install or place .jar/.dex plugins into:</string>
+    <string name="plugin_empty_desc">Tap Install or place .plugin / folder / .jar plugins into:</string>
     <string name="plugin_status_enabled">Active</string>
     <string name="plugin_status_disabled">Disabled</string>
     <string name="plugin_status_error">Error</string>
@@ -1532,6 +1530,7 @@ By: %3$s"</string>
     <string name="plugin_err_main_class_not_found">Plugin main class \"%s\" not found in DEX</string>
     <string name="plugin_err_main_class_invalid">Class \"%s\" does not implement Plugin interface</string>
     <string name="plugin_err_cannot_read_file">Could not read selected file</string>
+    <string name="plugin_details_btn">Details</string>
     <string name="plugin_picker_error">File picker error: %s</string>
     <string name="btn_select_channel">Select</string>
     <string name="hint_init_channel">e.g. / or /Channel</string>
@@ -1606,6 +1605,9 @@ By: %3$s"</string>
     <!-- Sound Themes System -->
     <string name="sound_theme_title">Sound Themes</string>
     <string name="action_back">Back</string>
+    <string name="menu_section_channel_media">Channel &amp; Broadcast</string>
+    <string name="menu_section_recording">Audio Recording</string>
+    <string name="menu_section_server_admin">Server &amp; Management</string>
     <string name="action_more_options">More options</string>
     <string name="sound_theme_create">Create theme</string>
     <string name="sound_theme_create_title">New Sound Theme</string>
@@ -1700,4 +1702,116 @@ By: %3$s"</string>
     <string name="settings_cat_about_desc">Version, authors and license</string>
     <string name="settings_cat_debug">Debug &amp; Logs</string>
     <string name="settings_cat_debug_desc">Logging, crash reports and diagnostic tools</string>
+
+
+
+
+    <string name="camera_broadcast">Broadcast camera</string>
+    <string name="camera_front">Front camera</string>
+    <string name="camera_back">Rear camera</string>
+    <string name="camera_stop">Stop camera</string>
+    <string name="camera_hint">Choose a camera for live video</string>
+    <string name="camera_failed">Check camera access and permission to transmit video in this channel.</string>
+    <string name="stream_close">Close player</string>
+    <string name="stream_small">Minimize</string>
+    <string name="stream_open">Open player</string>
+    <string name="stream_full">Full screen</string>
+    <string name="stream_options">Streams and data usage</string>
+    <string name="stream_auto">Open incoming video in the player</string>
+    <string name="stream_saver">Reduce outgoing video data</string>
+    <string name="stream_saver_hint">Lower resolution and up to 8 fps for live video. Applies on next start.</string>
+    <string name="stream_voice_only">Receive voice and chat only</string>
+    <string name="stream_voice_hint">Skip incoming cameras, desktops and media including music. Reconnect to apply.</string>
+    <string name="voice_panel_title">Voice and audio</string>
+    <string name="stream_pip">Picture-in-picture</string>
+    <string name="stream_pip_disabled">Allow picture-in-picture for TeamTalk in Android settings.</string>
+    <string name="screen_transport">How should viewers receive your screen?</string>
+    <string name="screen_live">Live video (VP8) · viewers subscribe to video</string>
+    <string name="screen_desktop">Desktop sharing · for desktop subscribers</string>
+    <string name="screen_rights">Live screen video requires both desktop and video rights. Desktop mode only needs desktop rights.</string>
+    <string name="mic_auto_fallback">Automatic microphone switching</string>
+    <string name="mic_auto_fallback_hint">Use the system microphone if the selected input is unavailable. When off, transmission stops instead.</string>
+    <string name="mic_unavailable">Microphone unavailable. Choose another microphone in sound settings.</string>
+    <string name="codec_format">Audio format</string>
+    <string name="codec_quality">Quality and transmission</string>
+    <string name="codec_disabled">Audio is disabled in this channel. Select a codec to enable voice chat.</string>
+    <string name="profiles_open">Open profile</string>
+    <string name="profiles_current">Profiles · %1$s</string>
+    <string name="profiles_invalid">Enter a unique name of 1 to 64 characters.</string>
+    <string name="profiles_busy">Disconnect from the server and stop recording and streaming before switching profiles.</string>
+    <string name="profiles_failed">Could not save profile changes.</string>
+    <string name="profiles_clone_info">Settings, servers, and saved server and channel passwords will be copied. Sign in to BearWare separately.</string>
+    <string name="profiles_clean_info">The new profile starts with default settings and an empty server list.</string>
+    <string name="multi_export">Export profile</string>
+    <string name="multi_all">Export all</string>
+    <string name="multi_done">Profiles exported.</string>
+    <string name="multi_failed">Could not export profiles.</string>
+    <string name="multi_park">Keep server connected in background</string>
+    <string name="multi_busy">Stop recording, streaming and file transfers first.</string>
+    <string name="multi_connected">Connected · %1$s</string>
+    <string name="multi_resume">Return to server</string>
+    <string name="multi_disconnect">Disconnect server</string>
+    <string name="multi_speech">Server %1$s. %2$s</string>
+    <string name="multi_lost">Connection lost</string>
+    <string name="multi_count">Background servers: %1$d</string>
+    <string name="multi_list">Open server list</string>
+    <string name="multi_privacy">The JSON file contains settings, servers, and saved server and channel passwords in plain text.</string>
+    <string name="quick_add">Connect to another server</string>
+    <string name="quick_current">Current server %1$s. Profile %2$s</string>
+    <string name="quick_open">Switch to server %1$s. Profile %2$s</string>
+    <string name="quick_pick">Choose a profile to connect</string>
+    <string name="setup_title">Setup wizard</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_intro">Choose your profile, audio and spoken alerts. Grant permissions individually. You can change these settings later.</string>
+    <string name="setup_intro1">Talk, chat, share your screen and send files to people in your channel.</string>
+    <string name="setup_intro2">Use different profiles on several servers. Tap a server name below the tabs to switch.</string>
+    <string name="setup_intro3">Choose events to announce. When several servers are connected, you will hear the server name first.</string>
+    <string name="setup_identity">Your identity</string>
+    <string name="setup_identity_hint">Other people can see your nickname and status. Server-specific settings may override them.</string>
+    <string name="setup_audio">Audio and connection</string>
+    <string name="setup_audio_hint">TeamTalk uses its native microphone by default. Choose a specific input in audio settings.</string>
+    <string name="setup_speech">Spoken alerts</string>
+    <string name="setup_speech_hint">Choose what to read aloud. People nearby may hear private messages.</string>
+    <string name="setup_read">Enable spoken alerts</string>
+    <string name="setup_chat">Messages</string>
+    <string name="setup_movement">People</string>
+    <string name="setup_connection">Connection and display</string>
+    <string name="setup_sound">Microphone and playback</string>
+    <string name="setup_permissions">Device access</string>
+    <string name="setup_permissions_hint">Grant access only for features you use. Skip any item and configure it later.</string>
+    <string name="setup_allow">Allow</string>
+    <string name="setup_allowed">Granted</string>
+    <string name="setup_settings">Open settings</string>
+    <string name="setup_mic">Microphone</string>
+    <string name="setup_mic_hint">Send your voice to a channel. Listening does not require the microphone.</string>
+    <string name="setup_camera">Camera</string>
+    <string name="setup_camera_hint">Share live camera video with others.</string>
+    <string name="setup_notify">Notifications</string>
+    <string name="setup_notify_hint">Show connection status when the app is in the background.</string>
+    <string name="setup_bt">Bluetooth devices</string>
+    <string name="setup_bt_hint">Use a connected headset during conversations.</string>
+    <string name="setup_phone">Phone state</string>
+    <string name="setup_phone_hint">Pause voice transmission during phone calls.</string>
+    <string name="setup_battery">Background activity</string>
+    <string name="setup_battery_hint">If the connection drops when the screen turns off, check battery restrictions for TeamTalk Next.</string>
+    <string name="setup_ready">First connection</string>
+    <string name="setup_ready_hint">Tap Finish and pick a server or use + to add one. Ask the administrator for the address and any required sign-in details.</string>
+    <string name="setup_again">Run this wizard again from Settings → About TeamTalk Next.</string>
+    <string name="profiles_hint">Each profile has its own settings and servers. Choose a profile to open or manage it.</string>
+    <string name="profiles_saved">Saved profiles</string>
+    <string name="profiles_actions">Manage</string>
+    <string name="profiles_more">Actions for profile %1$s</string>
+    <string name="profiles_offline">Offline</string>
+    <string name="profiles_main">Default</string>
+    <string name="setup_storage">Audio files</string>
+    <string name="setup_storage_hint">Choose audio files on this device to stream to a channel.</string>
+    <string name="user_sheet_details">Details</string>
+    <string name="user_sheet_audio">Audio</string>
+    <string name="user_sheet_intercept">Intercept</string>
+    <string name="user_sheet_transmit">Transmission permissions</string>
+    <string name="user_sheet_moderation">Moderation</string>
+    <string name="user_sheet_close">Close</string>
+    <string name="user_sheet_target">%1$s · %2$s</string>
+    <string name="user_sheet_unavailable">The user is unavailable or your permissions have changed.</string>
+    <string name="user_sheet_failed">The server command could not be sent.</string>
 </resources>

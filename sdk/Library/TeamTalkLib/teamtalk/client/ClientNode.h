@@ -289,6 +289,9 @@ namespace teamtalk {
 
         bool OpenVideoCaptureSession(const VideoCodec& codec);
         void CloseVideoCaptureSession();
+        int StartExternalVideo(int channel, int width, int height, int fps, int bitrate, bool screen);
+        bool SubmitExternalVideo(int stream, char* pixels, int length);
+        void StopExternalVideo(int stream);
 
         //returns VideoFrame* in ACE_Message_Block*
         ACE_Message_Block* AcquireVideoCaptureFrame();
@@ -587,6 +590,8 @@ namespace teamtalk {
         //encode video from video capture
         vidcap::videocapture_t m_vidcap;
         VideoThread m_vidcap_thread;
+        int m_external_channel = 0;
+        bool m_external_screen = false;
         ACE_Message_Queue<ACE_MT_SYNCH> m_local_vidcapframes; //local RGB32 video frames
         uint8_t m_vidcap_stream_id = 0; //0 means not used
 

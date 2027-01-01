@@ -3,62 +3,89 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:background="?android:attr/windowBackground">
 
-    <!-- Folder path banner -->
-    <LinearLayout
+    <!-- Top Material 3 Info & Path Card -->
+    <com.google.android.material.card.MaterialCardView
         android:id="@+id/banner_plugins_dir"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="?attr/selectableItemBackground"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="6dp"
         android:clickable="true"
         android:focusable="true"
-        android:padding="12dp">
-
-        <ImageView
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:src="@android:drawable/ic_menu_agenda"
-            app:tint="?attr/colorAccent" />
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:strokeWidth="1dp"
+        app:strokeColor="?attr/colorOutlineVariant"
+        app:cardBackgroundColor="?attr/colorSurfaceContainerLow">
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:layout_marginStart="12dp"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="14dp">
+
+            <FrameLayout
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/chip_filter_unselected">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:src="@android:drawable/ic_menu_agenda"
+                    app:tint="?attr/colorPrimary" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/text_plugins_summary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="?android:attr/textColorPrimary"
+                    android:text="Python (.plugin) • JAR/DEX" />
+
+                <TextView
+                    android:id="@+id/text_plugins_path"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:textSize="11sp"
+                    android:maxLines="2"
+                    android:ellipsize="middle"
+                    android:textColor="?android:attr/textColorSecondary"
+                    android:text="/sdcard/..." />
+            </LinearLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textSize="12sp"
-                android:textColor="?android:attr/textColorSecondary"
-                android:text="@string/plugin_empty_desc" />
-
-            <TextView
-                android:id="@+id/text_plugins_path"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textSize="12sp"
+                android:layout_marginStart="8dp"
+                android:textSize="11sp"
                 android:textStyle="bold"
-                android:textColor="?android:attr/textColorPrimary"
-                android:text="/sdcard/..." />
+                android:textColor="?attr/colorPrimary"
+                android:background="@drawable/chip_filter_unselected"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="5dp"
+                android:paddingBottom="5dp"
+                android:text="@string/copy_channel_id_hint" />
         </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textSize="11sp"
-            android:textColor="?attr/colorAccent"
-            android:text="@string/copy_channel_id_hint" />
-    </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/colorOutlineVariant" />
+    </com.google.android.material.card.MaterialCardView>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -71,8 +98,10 @@
             android:layout_height="match_parent"
             android:divider="@null"
             android:dividerHeight="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
             android:paddingTop="4dp"
-            android:paddingBottom="72dp"
+            android:paddingBottom="16dp"
             android:clipToPadding="false" />
 
         <!-- Empty state -->
@@ -85,17 +114,24 @@
             android:padding="32dp"
             android:visibility="gone">
 
-            <ImageView
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:alpha="0.5"
-                android:src="@android:drawable/ic_menu_manage"
-                app:tint="?android:attr/textColorSecondary" />
+            <FrameLayout
+                android:layout_width="76dp"
+                android:layout_height="76dp"
+                android:background="@drawable/chip_filter_unselected">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:alpha="0.85"
+                    android:src="@android:drawable/ic_menu_manage"
+                    app:tint="?attr/colorPrimary" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="18dp"
                 android:textSize="18sp"
                 android:textStyle="bold"
                 android:textColor="?android:attr/textColorPrimary"
@@ -107,22 +143,29 @@
                 android:layout_marginTop="8dp"
                 android:gravity="center"
                 android:textSize="14sp"
+                android:lineSpacingMultiplier="1.2"
                 android:textColor="?android:attr/textColorSecondary"
-                android:text="Устанавливайте плагины в формате .jar или .dex, созданные разработчиками, чтобы расширить возможности TeamTalk Next." />
+                android:text="Устанавливайте лёгкие Python-плагины (.plugin), папки с модулями и звуками или .jar/.dex дополнения." />
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Bottom Install Bar -->
+    <!-- Bottom Material 3 Install Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="12dp"
-        android:background="?android:attr/windowBackground">
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="14dp"
+        android:background="?attr/colorSurfaceContainerLow">
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_install_plugin"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="52dp"
+            app:cornerRadius="16dp"
+            app:icon="@drawable/ic_add"
+            app:iconGravity="textStart"
             android:text="@string/plugin_install_btn" />
     </LinearLayout>
 

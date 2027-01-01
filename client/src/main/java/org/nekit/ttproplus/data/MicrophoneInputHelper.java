@@ -141,6 +141,7 @@ public final class MicrophoneInputHelper {
 
     public static List<InputDeviceOption> getAvailableExperimentalInputDevices(Context context) {
         ArrayList<InputDeviceOption> list = new ArrayList<>();
+        list.add(new InputDeviceOption(MicrophoneRoute.NATIVE, context.getString(R.string.pref_input_native), ""));
         list.add(new InputDeviceOption(EXPERIMENTAL_INPUT_DEVICE_DEFAULT, context.getString(R.string.pref_experimental_input_device_default_title), context.getString(R.string.pref_experimental_input_device_default_summary)));
         list.add(new InputDeviceOption(EXPERIMENTAL_INPUT_DEVICE_CALL, context.getString(R.string.pref_experimental_input_device_call_title), context.getString(R.string.pref_experimental_input_device_call_summary)));
         AudioManager audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
@@ -225,22 +226,9 @@ public final class MicrophoneInputHelper {
     }
 
     public static String getExperimentalInputDeviceId(SharedPreferences prefs) {
-        if (prefs == null) {
-            return EXPERIMENTAL_INPUT_DEVICE_DEFAULT;
-        }
-        try {
-            String devId = prefs.getString(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE, EXPERIMENTAL_INPUT_DEVICE_DEFAULT);
-            return TextUtils.isEmpty(devId) ? EXPERIMENTAL_INPUT_DEVICE_DEFAULT : devId;
-        } catch (ClassCastException e) {
-            try {
-                int devIdInt = prefs.getInt(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE, -1);
-                return devIdInt != -1 ? String.valueOf(devIdInt) : EXPERIMENTAL_INPUT_DEVICE_DEFAULT;
-            } catch (Exception ignored) {
-                return EXPERIMENTAL_INPUT_DEVICE_DEFAULT;
-            }
-        } catch (Exception ignored) {
-            return EXPERIMENTAL_INPUT_DEVICE_DEFAULT;
-        }
+        Object saved = prefs == null ? null : prefs.getAll().get(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE);
+        if (saved instanceof Integer && (Integer) saved >= 0) return saved.toString();
+        return MicrophoneRoute.selected(saved instanceof String ? (String) saved : null);
     }
 
     public static String getExperimentalInputDeviceLabel(Context context, SharedPreferences prefs) {

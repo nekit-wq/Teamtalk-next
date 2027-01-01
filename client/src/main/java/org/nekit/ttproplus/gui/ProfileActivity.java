@@ -1,10 +1,11 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.preference.PreferenceManager;
 import android.text.TextUtils;
 import android.view.MenuItem;
 import android.view.View;
@@ -88,7 +89,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
 
         if (switchProfileGender != null) {
             switchProfileGender.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(Preferences.PREF_GENERAL_GENDER, isChecked).apply();
+                ProfileStore.settings(this).edit().putBoolean(Preferences.PREF_GENERAL_GENDER, isChecked).apply();
                 if (profileValueGender != null) {
                     profileValueGender.setText(isChecked ? R.string.profile_gender_female : R.string.profile_gender_male);
                 }
@@ -120,7 +121,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
     }
 
     private void updateProfileUI() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         String nick = prefs.getString(Preferences.PREF_GENERAL_NICKNAME, "");
         if (TextUtils.isEmpty(nick)) {
             nick = getString(R.string.pref_default_nickname);
@@ -162,7 +163,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
     }
 
     private void showEditNicknameDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_NICKNAME, ""));
@@ -187,7 +188,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
     }
 
     private void showEditStatusMsgDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_STATUSMSG, ""));
@@ -212,7 +213,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
     }
 
     private void showEditClientNameDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_CLIENTNAME, ""));
@@ -242,7 +243,7 @@ public class ProfileActivity extends AppCompatActivity implements TeamTalkConnec
             }
             User myself = getService().getUsers().get(Integer.valueOf(getClient().getMyUserID()));
             if (myself != null) {
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+                SharedPreferences prefs = ProfileStore.settings(this);
                 String nickname = prefs.getString(Preferences.PREF_GENERAL_NICKNAME, "");
                 if (!TextUtils.isEmpty(nickname)) {
                     getClient().doChangeNickname(nickname);

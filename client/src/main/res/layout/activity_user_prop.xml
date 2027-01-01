@@ -1,192 +1,78 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent">
-    <LinearLayout
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:animateLayoutChanges="true"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-        <TextView
-            android:id="@+id/user_nickname"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="16sp"
-            android:textStyle="bold"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="4dp" android:layout_marginBottom="4dp" />
-        <TextView
-            android:id="@+id/user_username"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_userid"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_statusmsg"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_clientname"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_clientversion"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:padding="8dp"
-            android:visibility="gone"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_ipaddress"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:padding="8dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_location"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:padding="8dp"
-            android:visibility="gone"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <TextView
-            android:id="@+id/user_channel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:gravity="center_vertical"
-            android:textSize="14sp"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:padding="8dp"
-            android:visibility="gone"
-            android:clickable="true"
-            android:focusable="true"
-            android:background="?attr/selectableItemBackground" />
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_copy_all_user_data"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp"
-            android:text="@string/action_copy_all_user_data"
-            app:icon="@drawable/ic_copy"
-            app:iconGravity="textStart" />
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="12dp" android:layout_marginBottom="12dp" />
+<?xml version='1.0' encoding='utf-8'?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+  <View android:layout_width="32dp" android:layout_height="4dp" android:background="?attr/colorOutline" android:importantForAccessibility="no" android:layout_gravity="center_horizontal" android:layout_marginTop="10dp" />
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="20dp" android:paddingEnd="12dp">
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="@string/title_activity_user_prop" android:textSize="20sp" android:textStyle="bold" android:accessibilityHeading="true" android:layout_weight="1" android:textColor="?attr/colorOnSurface" />
+    <com.google.android.material.button.MaterialButton android:layout_width="wrap_content" android:layout_height="wrap_content" android:id="@+id/user_sheet_close" android:text="@string/user_sheet_close" android:minHeight="48dp" android:textAllCaps="false" style="@style/Widget.Material3.Button.TextButton" />
+  </LinearLayout>
+  <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="false">
+    <LinearLayout android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_sheet_details" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
+        <TextView android:id="@+id/user_nickname" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical" android:textSize="24sp" android:textStyle="bold" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_username" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_userid" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_statusmsg" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_clientname" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_clientversion" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" android:padding="8dp" android:visibility="gone" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_ipaddress" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" android:padding="8dp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_location" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" android:padding="8dp" android:visibility="gone" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <TextView android:id="@+id/user_channel" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:textSize="14sp" android:textColor="?attr/colorOnSurfaceVariant" android:padding="8dp" android:visibility="gone" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/btn_copy_all_user_data" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:layout_marginBottom="4dp" android:text="@string/action_copy_all_user_data" app:icon="@drawable/ic_copy" app:iconGravity="textStart" />
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section" android:id="@+id/user_moderation">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_sheet_moderation" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/kick_channel" android:text="@string/action_kickchan" android:minHeight="48dp" android:textColor="?attr/colorError" android:textAllCaps="false" style="?attr/materialButtonOutlinedStyle" app:icon="@drawable/user_kick" app:iconTint="?attr/colorError" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/kick_server" android:text="@string/action_kicksrv" android:minHeight="48dp" android:textColor="?attr/colorError" android:textAllCaps="false" style="?attr/materialButtonOutlinedStyle" app:icon="@drawable/user_kick" app:iconTint="?attr/colorError" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ban_channel" android:text="@string/action_banchan" android:minHeight="48dp" android:textColor="?attr/colorError" android:textAllCaps="false" style="?attr/materialButtonOutlinedStyle" app:icon="@drawable/user_ban" app:iconTint="?attr/colorError" />
+        <com.google.android.material.button.MaterialButton android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/ban_server" android:text="@string/action_bansrv" android:minHeight="48dp" android:textColor="?attr/colorError" android:textAllCaps="false" style="?attr/materialButtonOutlinedStyle" app:icon="@drawable/user_ban" app:iconTint="?attr/colorError" />
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_sheet_audio" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
         <TextView android:textSize="14sp" android:textStyle="bold" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_voice_volume" />
         <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="4dp">
-            <SeekBar android:id="@+id/user_vol_voiceSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:contentDescription="@string/voicevolume" />
-            <Button android:textSize="13sp" android:id="@+id/defVoiceVolBtn" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="0dp" android:text="@string/default_" />
+          <SeekBar android:id="@+id/user_vol_voiceSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:contentDescription="@string/voicevolume" />
+          <Button android:textSize="13sp" android:id="@+id/defVoiceVolBtn" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="0dp" android:text="@string/default_" />
         </LinearLayout>
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_mutevoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_mute_voice" />
-        <com.google.android.material.materialswitch.MaterialSwitch 
-            android:id="@+id/user_voice_left_speaker_switch" 
-            android:padding="4dp" 
-            android:layout_width="match_parent" 
-            android:layout_height="wrap_content" 
-            android:text="@string/user_prop_voice_left_speaker" />
-        <com.google.android.material.materialswitch.MaterialSwitch 
-            android:id="@+id/user_voice_right_speaker_switch" 
-            android:padding="4dp" 
-            android:layout_width="match_parent" 
-            android:layout_height="wrap_content" 
-            android:text="@string/user_prop_voice_right_speaker" />
-
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_voice_left_speaker_switch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_voice_left_speaker" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_voice_right_speaker_switch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_voice_right_speaker" />
         <TextView android:textSize="14sp" android:textStyle="bold" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_media_volume" />
         <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="4dp">
-            <SeekBar android:id="@+id/user_vol_mediaSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:contentDescription="@string/mediavolume" />
-            <Button android:textSize="13sp" android:id="@+id/defMfVolBtn" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="0dp" android:text="@string/default_" />
+          <SeekBar android:id="@+id/user_vol_mediaSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:contentDescription="@string/mediavolume" />
+          <Button android:textSize="13sp" android:id="@+id/defMfVolBtn" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="0dp" android:text="@string/default_" />
         </LinearLayout>
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_mutemediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_mute_media" />
-        <com.google.android.material.materialswitch.MaterialSwitch 
-            android:id="@+id/user_media_left_speaker_switch" 
-            android:padding="4dp" 
-            android:layout_width="match_parent" 
-            android:layout_height="wrap_content" 
-            android:text="@string/user_prop_media_left_speaker" />
-        <com.google.android.material.materialswitch.MaterialSwitch 
-            android:id="@+id/user_media_right_speaker_switch" 
-            android:padding="4dp" 
-            android:layout_width="match_parent" 
-            android:layout_height="wrap_content" 
-            android:text="@string/user_prop_media_right_speaker" />
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribetxtmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_txtmsg" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribechanmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_chanmsg" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribebcastmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_bcastmsg" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribevoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_voice" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribevidSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_vid" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribedeskSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_desk" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribemediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_media" />
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeintercepttxtmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_txtmsg" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptchanmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_chanmsg" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptvoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_voice" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptvidSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_vid" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptdeskSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_desk" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptmediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_media" />
-        <View android:background="?attr/colorOutlineVariant" android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:layout_marginBottom="8dp" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_media_left_speaker_switch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_media_left_speaker" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_media_right_speaker_switch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_media_right_speaker" />
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/pref_cat_subscriptions" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribetxtmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_txtmsg" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_chat" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribechanmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_chanmsg" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_chat" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribebcastmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_bcastmsg" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_chat" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribevoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_voice" android:minHeight="52dp" android:drawableStart="@drawable/ic_pref_soundsystem" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribevidSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_vid" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_media" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribedeskSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_desk" android:minHeight="52dp" android:drawableStart="@drawable/ic_pref_display" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribemediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_media" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_media" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_sheet_intercept" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeintercepttxtmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_txtmsg" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_chat" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptchanmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_chanmsg" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_chat" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptvoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_voice" android:minHeight="52dp" android:drawableStart="@drawable/ic_pref_soundsystem" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptvidSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_vid" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_media" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptdeskSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_desk" android:minHeight="52dp" android:drawableStart="@drawable/ic_pref_display" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_subscribeinterceptmediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_subscribe_intercept_media" android:minHeight="52dp" android:drawableStart="@drawable/ic_nav_media" android:drawablePadding="12dp" android:drawableTint="?attr/colorPrimary" />
+      </LinearLayout>
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp" android:layout_marginBottom="12dp" android:background="@drawable/user_prop_section">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_sheet_transmit" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" android:accessibilityHeading="true" android:paddingBottom="8dp" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_transmitvoiceSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_transmit_voice" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_transmitvidSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_transmit_vid" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_transmitdeskSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_transmit_desk" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_transmitmediaSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_transmit_media" />
         <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/user_transmitchanmsgSwitch" android:padding="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/user_prop_title_transmit_chanmsg" />
+      </LinearLayout>
     </LinearLayout>
-</ScrollView>
+  </androidx.core.widget.NestedScrollView>
+</LinearLayout>

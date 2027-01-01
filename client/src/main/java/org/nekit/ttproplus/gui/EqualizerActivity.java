@@ -1,11 +1,12 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.os.Bundle;
-import androidx.preference.PreferenceManager;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
@@ -95,7 +96,7 @@ public class EqualizerActivity extends AppCompatActivity implements TeamTalkConn
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(R.string.title_equalizer);
         }
-        this.prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        this.prefs = ProfileStore.settings(this);
         initViews();
         bindAudioEffects();
         this.mConnection = new TeamTalkConnection(this);

@@ -9,9 +9,12 @@ import android.speech.tts.TextToSpeech.EngineInfo;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityManager;
-import androidx.preference.PreferenceManager;
 import java.util.ArrayList;
-import java.util.Collections;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.speech.tts.UtteranceProgressListener;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
@@ -23,11 +26,19 @@ public class TTSWrapper {
 
     private Context mContext;
     private String mCurrentEngineName;
-    private final List<String> mPendingSpeeches;
+    private static final String MUTED = "pref_tts_muted";
+    private static WeakReference<TTSWrapper> active = new WeakReference<>(null);
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final SpeechQueue queue = new SpeechQueue();
+    private final SharedPreferences preferences;
+    private int generation;
+    private String speaking;
+    private final Runnable timeout = this::stopOverdue;
+    private boolean accessibilityStream;
     private volatile boolean mTtsReady;
     private TextToSpeech tts;
     public Boolean useAnnouncements;
-    private boolean mMuted = false;
+
 
     public TTSWrapper(Context context) {
         this(context, defaultEngineName);
@@ -37,23 +48,29 @@ public class TTSWrapper {
         this.useAnnouncements = false;
         this.mCurrentEngineName = engineName;
         this.mTtsReady = false;
-        this.mPendingSpeeches = Collections.synchronizedList(new ArrayList<>());
+
         this.mContext = context != null ? context.getApplicationContext() : null;
+        preferences = ProfileStore.settings(mContext);
+        useAnnouncements = preferences.getBoolean("pref_use_announcements", false);
+        accessibilityStream = preferences.getBoolean("pref_a11y_volume", false);
         initEngine(this.mContext, engineName);
     }
 
     private void initEngine(Context context, String engineName) {
-        if (context == null) return;
+        final int token = ++generation;
+        TextToSpeech.OnInitListener listener = status -> main.post(() -> {
+            if (generation == token) onTtsInit(status);
+        });
         try {
             if (engineName != null && !engineName.isEmpty() && !defaultEngineName.equals(engineName)) {
-                this.tts = new TextToSpeech(context, this::onTtsInit, engineName);
+                this.tts = new TextToSpeech(context, listener, engineName);
             } else {
-                this.tts = new TextToSpeech(context, this::onTtsInit);
+                this.tts = new TextToSpeech(context, listener);
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to instantiate TextToSpeech", e);
             try {
-                this.tts = new TextToSpeech(context, this::onTtsInit);
+                this.tts = new TextToSpeech(context, listener);
             } catch (Exception ex) {
                 Log.e(TAG, "Fallback default TextToSpeech failed", ex);
             }
@@ -68,11 +85,11 @@ public class TTSWrapper {
         return context.getResources().getConfiguration().locale;
     }
 
-    public void onTtsInit(int status) {
+    private void onTtsInit(int status) {
         this.mTtsReady = (status == TextToSpeech.SUCCESS);
         if (this.mTtsReady && this.tts != null) {
             try {
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this.mContext);
+                SharedPreferences prefs = ProfileStore.settings(this.mContext);
                 String behavior = prefs.getString("pref_tts_language_behavior", "follow_app");
                 if ("follow_app".equals(behavior)) {
                     Locale locale = getCurrentAppLocale(this.mContext);
@@ -90,18 +107,16 @@ public class TTSWrapper {
                 Log.e(TAG, "Error configuring TTS locale", e);
             }
 
-            synchronized (this.mPendingSpeeches) {
-                if (!this.mPendingSpeeches.isEmpty()) {
-                    Log.d(TAG, "TTS ready, flushing " + this.mPendingSpeeches.size() + " pending speeches");
-                    List<String> flushList = new ArrayList<>(this.mPendingSpeeches);
-                    this.mPendingSpeeches.clear();
-                    for (String text : flushList) {
-                        speakInternal(text);
-                    }
-                }
-            }
+            setAccessibilityStream(accessibilityStream);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) {}
+                @Override public void onDone(String id) { main.post(() -> finish(id)); }
+                @Override public void onError(String id) { onDone(id); }
+                @Override public void onStop(String id, boolean interrupted) { onDone(id); }
+            });
+            drain();
         } else {
-            Log.e(TAG, "TTS initialization failed with status: " + status);
+            releaseEngine();
         }
     }
 
@@ -121,7 +136,15 @@ public class TTSWrapper {
     }
 
     public void shutdown() {
-        this.mPendingSpeeches.clear();
+        if (active.get() == this) active.clear();
+        queue.clear();
+        releaseEngine();
+    }
+
+    private void releaseEngine() {
+        ++generation;
+        speaking = null;
+        main.removeCallbacks(timeout);
         if (this.tts != null) {
             try {
                 this.tts.stop();
@@ -135,6 +158,7 @@ public class TTSWrapper {
     }
 
     public void setAccessibilityStream(boolean bEnable) {
+        accessibilityStream = bEnable;
         if (this.tts == null) {
             return;
         }
@@ -148,64 +172,94 @@ public class TTSWrapper {
         }
     }
 
+    public static TTSWrapper currentSpeaker() { return active.get(); }
+
+    public void activate() {
+        TTSWrapper previous = active.get();
+        if (previous != null && previous != this) previous.clearSpeech();
+        active = new WeakReference<>(this);
+    }
+
     public boolean isMuted() {
-        return this.mMuted;
+        return preferences.getBoolean(MUTED, false);
     }
 
     public void setMuted(boolean muted) {
-        this.mMuted = muted;
-        if (muted) {
-            this.mPendingSpeeches.clear();
-            if (this.tts != null) {
-                try {
-                    this.tts.stop();
-                } catch (Exception e) {
-                    Log.e(TAG, "Error stopping TTS on mute", e);
-                }
-            }
+        preferences.edit().putBoolean(MUTED, muted).apply();
+        if (muted) clearSpeech();
+    }
+
+    public void clearSpeech() {
+        queue.clear();
+        stopOverdue();
+    }
+
+    private void stopOverdue() {
+        if (speaking == null) return;
+        String id = speaking;
+        try {
+            tts.stop();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Cannot stop speech", e);
         }
+        finish(id);
+    }
+
+    private void finish(String id) {
+        if (id == null || !id.equals(speaking)) return;
+        main.removeCallbacks(timeout);
+        speaking = null;
+        drain();
+    }
+
+    public boolean changed(String key, String state) {
+        return active.get() == this && !isMuted()
+            && queue.changed(key, state, SystemClock.elapsedRealtime());
     }
 
     public void speak(String text) {
-        if (this.mMuted || text == null || text.trim().isEmpty()) {
-            return;
-        }
-        if (Boolean.TRUE.equals(this.useAnnouncements) && this.mContext != null) {
-            AccessibilityManager manager = (AccessibilityManager) this.mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
+        speak(null, text);
+    }
+
+    public void speak(String key, String text) {
+        org.nekit.ttproplus.backend.TeamTalkService service =
+                org.nekit.ttproplus.backend.TeamTalkService.getInstance();
+        if (service != null && text != null && !text.trim().isEmpty()) text = service.foregroundSpeech(text);
+        speakNamed(key, text);
+    }
+
+    public void speakNamed(String key, String text) {
+        if (active.get() != this || isMuted() || text == null || text.trim().isEmpty()) return;
+        if (Boolean.TRUE.equals(useAnnouncements)) {
+            AccessibilityManager manager = (AccessibilityManager) mContext.getSystemService(Context.ACCESSIBILITY_SERVICE);
             if (manager != null && manager.isEnabled()) {
-                AccessibilityEvent e = AccessibilityEvent.obtain();
-                e.setEventType(AccessibilityEvent.TYPE_ANNOUNCEMENT);
-                e.getText().add(text);
-                manager.sendAccessibilityEvent(e);
+                AccessibilityEvent event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_ANNOUNCEMENT);
+                event.getText().add(text);
+                manager.sendAccessibilityEvent(event);
                 return;
             }
         }
-        if (!this.mTtsReady || this.tts == null) {
-            Log.d(TAG, "TTS not ready, queuing: " + text);
-            synchronized (this.mPendingSpeeches) {
-                if (this.mPendingSpeeches.size() >= 50) {
-                    this.mPendingSpeeches.remove(0);
-                }
-                this.mPendingSpeeches.add(text);
-            }
-        } else {
-            speakInternal(text);
-        }
+        queue.add(key, text, SystemClock.elapsedRealtime());
+        if (tts == null) initEngine(mContext, mCurrentEngineName);
+        drain();
     }
 
-    private void speakInternal(String text) {
-        if (this.tts == null) return;
+    private void drain() {
+        if (active.get() != this || isMuted() || !mTtsReady || speaking != null) return;
+        String text = queue.poll(SystemClock.elapsedRealtime());
+        if (text == null) return;
+        speaking = "tt_" + sUtteranceCounter.incrementAndGet();
         try {
-            String utteranceId = "tt_" + System.currentTimeMillis() + "_" + sUtteranceCounter.incrementAndGet();
-            int res = this.tts.speak(text, TextToSpeech.QUEUE_ADD, null, utteranceId);
-            if (res == TextToSpeech.ERROR) {
-                Log.w(TAG, "TTS speak returned ERROR for text: " + text + ", reinitializing engine...");
-                this.mPendingSpeeches.add(text);
-                reinitialize(this.mContext, this.mCurrentEngineName);
+            if (tts.speak(text, TextToSpeech.QUEUE_ADD, null, speaking) == TextToSpeech.SUCCESS) {
+                main.postDelayed(timeout, 10000L + 200L * text.length());
+                return;
             }
-        } catch (Exception e) {
-            Log.e(TAG, "Exception during TTS speakInternal", e);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Speech failed", e);
         }
+        // Never replay a rejected utterance in a reinitialization loop.
+        releaseEngine();
+        initEngine(mContext, mCurrentEngineName);
     }
 
     public List<EngineInfo> getEngines() {
@@ -219,16 +273,8 @@ public class TTSWrapper {
     }
 
     public void reinitialize(Context context, String engineName) {
-        Log.d(TAG, "Reinitializing TTS engine: " + engineName);
-        this.mTtsReady = false;
-        if (this.tts != null) {
-            try {
-                this.tts.shutdown();
-            } catch (Exception e) {
-                Log.e(TAG, "Error shutting down TTS during reinit", e);
-            }
-            this.tts = null;
-        }
+        queue.clear();
+        releaseEngine();
         this.mContext = context != null ? context.getApplicationContext() : null;
         this.mCurrentEngineName = engineName;
         initEngine(this.mContext, engineName);

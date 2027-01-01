@@ -698,8 +698,12 @@ int ClientNode::TimerBuildDesktopPackets()
 
     desktoppackets_t packets;
     m_desktop->GetDesktopPackets(packets);
-    if(packets.empty())
-        return -1;
+    if (packets.empty())
+    {
+        CloseDesktopSession(false);
+        m_listener->OnDesktopTransferUpdate(0, 0);
+        return 0;
+    }
 
     //calculate bytes to send
     int total_size = 0;
@@ -2334,7 +2338,10 @@ void ClientNode::SendPackets()
                    !m_mychannel->CanTransmit(m_myuserid, STREAMTYPE_VIDEOCAPTURE))
                     break;
 
-                TTASSERT(vidpkt->GetStreamID() == m_vidcap_stream_id);
+                if (vidpkt->GetStreamID() != m_vidcap_stream_id ||
+                    (m_external_channel && m_external_channel != GetChannelID()) ||
+                    (m_external_screen && !m_mychannel->CanTransmit(m_myuserid, STREAMTYPE_DESKTOP)))
+                    break;
                 vidpkt->SetChannel(m_mychannel->GetChannelID());
             }
 
@@ -3550,7 +3557,7 @@ bool ClientNode::InitVideoCapture(const ACE_TString& src_id,
         return false;
 
     assert(!m_vidcap);
-    if (m_vidcap)
+    if (m_vidcap || m_external_channel)
         return false;
 
     videocapture_t session = vidcap::VideoCapture::Create();
@@ -3638,13 +3645,60 @@ bool ClientNode::OpenVideoCaptureSession(const VideoCodec& codec)
     return true;
 }
 
+int ClientNode::StartExternalVideo(int channel, int width, int height, int fps, int bitrate, bool screen)
+{
+    ASSERT_CLIENTNODE_LOCKED(this);
+    if (channel <= 0 || !m_mychannel || channel != GetChannelID() || m_vidcap ||
+        (m_flags & CLIENT_TX_VIDEOCAPTURE) || !(m_myuseraccount.userrights & USERRIGHT_TRANSMIT_VIDEOCAPTURE) ||
+        !m_mychannel->CanTransmit(m_myuserid, STREAMTYPE_VIDEOCAPTURE) ||
+        (screen && (!(m_myuseraccount.userrights & USERRIGHT_TRANSMIT_DESKTOP) ||
+                    !m_mychannel->CanTransmit(m_myuserid, STREAMTYPE_DESKTOP))) ||
+        width < 4 || width > 1920 || height < 4 || height > 1920 || (width | height) % 2 ||
+        fps < 1 || fps > 30 || bitrate < 32 || bitrate > 4096)
+        return 0;
+
+    VideoCodec codec;
+    codec.codec = CODEC_WEBM_VP8;
+    codec.webm_vp8.rc_target_bitrate = bitrate;
+    codec.webm_vp8.encode_deadline = 1; // VPX_DL_REALTIME
+    VideoFormat format(width, height, fps, 1, media::FOURCC_I420);
+    if (!m_vidcap_thread.StartEncoder([this](auto... args) { return EncodedVideoCaptureFrame(args...); },
+                                      format, codec, 1))
+        return 0;
+    GEN_NEXT_ID(m_vidcap_stream_id);
+    m_external_channel = channel;
+    m_external_screen = screen;
+    m_flags |= CLIENT_TX_VIDEOCAPTURE;
+    return m_vidcap_stream_id;
+}
+
+bool ClientNode::SubmitExternalVideo(int stream, char* pixels, int length)
+{
+    ASSERT_CLIENTNODE_LOCKED(this);
+    const auto& fmt = m_vidcap_thread.GetVideoFormat();
+    if (!m_external_channel || stream != m_vidcap_stream_id || GetChannelID() != m_external_channel ||
+        !pixels || length != fmt.width * fmt.height * 3 / 2)
+        return false;
+    // I420 is already in VPX scan order. QueueFrame copies it before returning.
+    m_vidcap_thread.QueueLatest(media::VideoFrame(fmt, pixels, length));
+    return true;
+}
+
+void ClientNode::StopExternalVideo(int stream)
+{
+    ASSERT_CLIENTNODE_LOCKED(this);
+    if (m_external_channel && stream == m_vidcap_stream_id)
+        CloseVideoCaptureSession();
+}
+
 void ClientNode::CloseVideoCaptureSession()
 {
     ASSERT_CLIENTNODE_LOCKED(this);
 
     m_vidcap_thread.StopEncoder();
     m_local_vidcapframes.close();
-
+    m_external_channel = 0;
+    m_external_screen = false;
     m_flags &= ~CLIENT_TX_VIDEOCAPTURE;
 }
 

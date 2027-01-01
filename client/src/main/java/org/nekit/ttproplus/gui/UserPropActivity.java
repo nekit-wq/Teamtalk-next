@@ -63,6 +63,20 @@ public class UserPropActivity extends AppCompatActivity implements TeamTalkConne
     private TeamTalkConnection mConnection;
     private User user = new User();
     private boolean isUpdatingUi = false;
+    private com.google.android.material.bottomsheet.BottomSheetDialog sheet;
+
+    private <T extends View> T sheetView(int id) {
+        return sheet.findViewById(id);
+    }
+
+    @Override protected void onDestroy() {
+        if (sheet != null) {
+            sheet.setOnDismissListener(null);
+            sheet.dismiss();
+        }
+        super.onDestroy();
+    }
+
     private boolean isInitialized = false;
 
     // Cached View References (ViewHolder Pattern for Activity)
@@ -124,12 +138,23 @@ public class UserPropActivity extends AppCompatActivity implements TeamTalkConne
     protected void onCreate(Bundle savedInstanceState) {
         ThemeHelper.applyTheme(this);
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_user_prop);
-        EdgeToEdgeHelper.enableEdgeToEdge(this);
-
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        sheet = new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        sheet.setContentView(R.layout.activity_user_prop);
+        sheet.setDismissWithAnimation(true);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.setOnDismissListener(dialog -> {
+            if (!isFinishing() && !isDestroyed()) finish();
+        });
+        sheet.findViewById(R.id.user_sheet_close).setOnClickListener(v -> sheet.cancel());
+        sheet.findViewById(R.id.user_moderation).setVisibility(View.GONE);
+        sheet.show();
+        View panel = sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (panel != null) {
+            panel.getLayoutParams().height = Math.round(
+                    getResources().getDisplayMetrics().heightPixels * 0.88f);
+            panel.requestLayout();
         }
+        sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
 
         initViews();
         setupListeners();
@@ -147,49 +172,49 @@ public class UserPropActivity extends AppCompatActivity implements TeamTalkConne
     }
 
     private void initViews() {
-        this.tvNickname = findViewById(R.id.user_nickname);
-        this.tvUsername = findViewById(R.id.user_username);
-        this.tvUserid = findViewById(R.id.user_userid);
-        this.tvStatusmsg = findViewById(R.id.user_statusmsg);
-        this.tvClientname = findViewById(R.id.user_clientname);
-        this.tvClientversion = findViewById(R.id.user_clientversion);
-        this.tvIpaddress = findViewById(R.id.user_ipaddress);
-        this.tvLocation = findViewById(R.id.user_location);
-        this.tvChannel = findViewById(R.id.user_channel);
-        this.voiceVol = findViewById(R.id.user_vol_voiceSeekBar);
-        this.defVoiceBtn = findViewById(R.id.defVoiceVolBtn);
-        this.voiceMute = findViewById(R.id.user_mutevoiceSwitch);
-        this.voiceLeftSpeakerSwitch = findViewById(R.id.user_voice_left_speaker_switch);
-        this.voiceRightSpeakerSwitch = findViewById(R.id.user_voice_right_speaker_switch);
-        this.mediaVol = findViewById(R.id.user_vol_mediaSeekBar);
-        this.defMfBtn = findViewById(R.id.defMfVolBtn);
-        this.mediaMute = findViewById(R.id.user_mutemediaSwitch);
-        this.mediaLeftSpeakerSwitch = findViewById(R.id.user_media_left_speaker_switch);
-        this.mediaRightSpeakerSwitch = findViewById(R.id.user_media_right_speaker_switch);
-        this.subscribeTxtmsg = findViewById(R.id.user_subscribetxtmsgSwitch);
-        this.subscribeChanmsg = findViewById(R.id.user_subscribechanmsgSwitch);
-        this.subscribeBcastmsg = findViewById(R.id.user_subscribebcastmsgSwitch);
-        this.subscribeVoice = findViewById(R.id.user_subscribevoiceSwitch);
-        this.subscribeVid = findViewById(R.id.user_subscribevidSwitch);
-        this.subscribeDesk = findViewById(R.id.user_subscribedeskSwitch);
-        this.subscribeMedia = findViewById(R.id.user_subscribemediaSwitch);
-        this.subscribeIntercepttxtmsg = findViewById(R.id.user_subscribeintercepttxtmsgSwitch);
-        this.subscribeInterceptchanmsg = findViewById(R.id.user_subscribeinterceptchanmsgSwitch);
-        this.subscribeInterceptvoice = findViewById(R.id.user_subscribeinterceptvoiceSwitch);
-        this.subscribeInterceptvid = findViewById(R.id.user_subscribeinterceptvidSwitch);
-        this.subscribeInterceptdesk = findViewById(R.id.user_subscribeinterceptdeskSwitch);
-        this.subscribeInterceptmedia = findViewById(R.id.user_subscribeinterceptmediaSwitch);
-        this.transmitVoice = findViewById(R.id.user_transmitvoiceSwitch);
-        this.transmitVid = findViewById(R.id.user_transmitvidSwitch);
-        this.transmitDesk = findViewById(R.id.user_transmitdeskSwitch);
-        this.transmitMedia = findViewById(R.id.user_transmitmediaSwitch);
-        this.transmitChanmsg = findViewById(R.id.user_transmitchanmsgSwitch);
+        this.tvNickname = sheetView(R.id.user_nickname);
+        this.tvUsername = sheetView(R.id.user_username);
+        this.tvUserid = sheetView(R.id.user_userid);
+        this.tvStatusmsg = sheetView(R.id.user_statusmsg);
+        this.tvClientname = sheetView(R.id.user_clientname);
+        this.tvClientversion = sheetView(R.id.user_clientversion);
+        this.tvIpaddress = sheetView(R.id.user_ipaddress);
+        this.tvLocation = sheetView(R.id.user_location);
+        this.tvChannel = sheetView(R.id.user_channel);
+        this.voiceVol = sheetView(R.id.user_vol_voiceSeekBar);
+        this.defVoiceBtn = sheetView(R.id.defVoiceVolBtn);
+        this.voiceMute = sheetView(R.id.user_mutevoiceSwitch);
+        this.voiceLeftSpeakerSwitch = sheetView(R.id.user_voice_left_speaker_switch);
+        this.voiceRightSpeakerSwitch = sheetView(R.id.user_voice_right_speaker_switch);
+        this.mediaVol = sheetView(R.id.user_vol_mediaSeekBar);
+        this.defMfBtn = sheetView(R.id.defMfVolBtn);
+        this.mediaMute = sheetView(R.id.user_mutemediaSwitch);
+        this.mediaLeftSpeakerSwitch = sheetView(R.id.user_media_left_speaker_switch);
+        this.mediaRightSpeakerSwitch = sheetView(R.id.user_media_right_speaker_switch);
+        this.subscribeTxtmsg = sheetView(R.id.user_subscribetxtmsgSwitch);
+        this.subscribeChanmsg = sheetView(R.id.user_subscribechanmsgSwitch);
+        this.subscribeBcastmsg = sheetView(R.id.user_subscribebcastmsgSwitch);
+        this.subscribeVoice = sheetView(R.id.user_subscribevoiceSwitch);
+        this.subscribeVid = sheetView(R.id.user_subscribevidSwitch);
+        this.subscribeDesk = sheetView(R.id.user_subscribedeskSwitch);
+        this.subscribeMedia = sheetView(R.id.user_subscribemediaSwitch);
+        this.subscribeIntercepttxtmsg = sheetView(R.id.user_subscribeintercepttxtmsgSwitch);
+        this.subscribeInterceptchanmsg = sheetView(R.id.user_subscribeinterceptchanmsgSwitch);
+        this.subscribeInterceptvoice = sheetView(R.id.user_subscribeinterceptvoiceSwitch);
+        this.subscribeInterceptvid = sheetView(R.id.user_subscribeinterceptvidSwitch);
+        this.subscribeInterceptdesk = sheetView(R.id.user_subscribeinterceptdeskSwitch);
+        this.subscribeInterceptmedia = sheetView(R.id.user_subscribeinterceptmediaSwitch);
+        this.transmitVoice = sheetView(R.id.user_transmitvoiceSwitch);
+        this.transmitVid = sheetView(R.id.user_transmitvidSwitch);
+        this.transmitDesk = sheetView(R.id.user_transmitdeskSwitch);
+        this.transmitMedia = sheetView(R.id.user_transmitmediaSwitch);
+        this.transmitChanmsg = sheetView(R.id.user_transmitchanmsgSwitch);
 
         if (this.voiceVol != null) this.voiceVol.setMax(100);
         if (this.mediaVol != null) this.mediaVol.setMax(100);
         if (this.tvClientversion != null) this.tvClientversion.setVisibility(View.GONE);
 
-        Button btnCopyAll = findViewById(R.id.btn_copy_all_user_data);
+        Button btnCopyAll = sheetView(R.id.btn_copy_all_user_data);
         if (btnCopyAll != null) {
             btnCopyAll.setOnClickListener(v -> copyAllUserData());
         }
@@ -565,10 +590,48 @@ public class UserPropActivity extends AppCompatActivity implements TeamTalkConne
         }
     }
 
+    private boolean canModerate(TeamTalkBase client, User target, boolean channel, boolean ban) {
+        if (target.nUserID <= 0 || target.nUserID == client.getMyUserID()
+                || (channel && target.nChannelID <= 0)) return false;
+        UserAccount account = new UserAccount();
+        int right = ban ? UserRight.USERRIGHT_BAN_USERS : UserRight.USERRIGHT_KICK_USERS;
+        if (client.getMyUserAccount(account) && (account.uUserRights & right) != 0) return true;
+        return channel && client.isChannelOperator(client.getMyUserID(), target.nChannelID);
+    }
+
+    private boolean bindModeration(int id, int label, TeamTalkBase client, boolean channel, boolean ban) {
+        View button = sheetView(id);
+        boolean allowed = canModerate(client, user, channel, ban);
+        button.setVisibility(allowed ? View.VISIBLE : View.GONE);
+        if (!allowed) return false;
+        final int userId = user.nUserID;
+        final int channelId = channel ? user.nChannelID : 0;
+        button.setOnClickListener(v -> new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.user_sheet_target, getString(label), Utils.getDisplayName(this, user)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(label, (d, which) -> {
+                    User current = new User();
+                    if (getClient() != client || !client.getUser(userId, current)
+                            || (channel && current.nChannelID != channelId)
+                            || !canModerate(client, current, channel, ban)) {
+                        Toast.makeText(this, R.string.user_sheet_unavailable, Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    int command = ban ? client.doBanUser(userId, channelId) : client.doKickUser(userId, channelId);
+                    if (command <= 0) Toast.makeText(this, R.string.user_sheet_failed, Toast.LENGTH_SHORT).show();
+                }).show());
+        return true;
+    }
+
     void showUser() {
         TeamTalkBase client = getClient();
         if (client == null) return;
 
+        boolean moderation = bindModeration(R.id.kick_channel, R.string.action_kickchan, client, true, false);
+        moderation |= bindModeration(R.id.kick_server, R.string.action_kicksrv, client, false, false);
+        moderation |= bindModeration(R.id.ban_channel, R.string.action_banchan, client, true, true);
+        moderation |= bindModeration(R.id.ban_server, R.string.action_bansrv, client, false, true);
+        sheetView(R.id.user_moderation).setVisibility(moderation ? View.VISIBLE : View.GONE);
         this.isUpdatingUi = true;
         try {
             String nick = user.szNickname != null ? user.szNickname : "";

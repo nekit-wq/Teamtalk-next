@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.utils;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
@@ -13,7 +15,6 @@ import android.os.SystemClock;
 import android.util.Log;
 import dk.bearware.DesktopWindow;
 import dk.bearware.TeamTalkBase;
-import java.nio.ByteBuffer;
 import java.util.Collections;
 import java.util.List;
 
@@ -26,16 +27,17 @@ public class ScreenShareManager {
     private HandlerThread handlerThread;
     private ImageReader imageReader;
     private VirtualDisplay virtualDisplay;
-    private MediaProjection mediaProjection;
+    private volatile MediaProjection mediaProjection;
     private OnStoppedBySystemListener stoppedBySystemListener;
     private final PowerManager powerManager;
     private PowerManager.WakeLock screenShareWakeLock;
-    private long lastFrameTimestampMs = 0;
-    private static final long MIN_FRAME_INTERVAL_MS = 66; // Limit to ~15 FPS to prevent CPU/bandwidth saturation
-
-    private int width = 1280;
-    private int height = 720;
-    private boolean isSharing = false;
+    private final java.util.Map<TeamTalkBase, LiveVideo> videos = new java.util.IdentityHashMap<>();
+    private boolean saver;
+    private int width, height;
+    private int frameInterval;
+    private boolean hasFrame;
+    private final java.util.Map<TeamTalkBase, Integer> channels = new java.util.IdentityHashMap<>();
+    private volatile boolean isSharing = false;
     private volatile boolean stoppingByApp = false;
     private byte[] cachedFrameBuffer = null;
 
@@ -78,14 +80,43 @@ public class ScreenShareManager {
         return this.isSharing;
     }
 
-    public synchronized void startShare(MediaProjection projection) {
+    public void startShare(MediaProjection projection) {
+        startShare(projection, false);
+    }
+
+    public synchronized void startShare(MediaProjection projection, boolean asVideo) {
         if (this.isSharing) {
             return;
         }
+        saver = ProfileStore.settings(context)
+                .getBoolean("stream_saver", false);
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int limit = asVideo ? (saver ? 480 : 800) : (saver ? 480 : 720);
+        int longest = Math.max(1, Math.max(metrics.widthPixels, metrics.heightPixels));
+        width = VideoPixels.scaledEdge(metrics.widthPixels, longest, limit);
+        height = VideoPixels.scaledEdge(metrics.heightPixels, longest, limit);
+        int fps = saver ? 8 : 15;
+        frameInterval = 1000 / fps;
+        hasFrame = false;
         this.mediaProjection = projection;
         this.isSharing = true;
         this.stoppingByApp = false;
-        this.lastFrameTimestampMs = 0;
+        List<TeamTalkBase> initialClients = clientProvider != null ? clientProvider.getClients() : null;
+        if (initialClients != null) {
+            for (TeamTalkBase client : initialClients)
+                if (client != null) channels.put(client, client.getMyChannelID());
+        }
+        if (asVideo) {
+            List<TeamTalkBase> clients = initialClients;
+            if (clients != null) {
+                for (TeamTalkBase client : clients) {
+                    if (client == null || videos.containsKey(client)) continue;
+                    videos.put(client, new LiveVideo(client, channels.get(client), width, height,
+                            fps, saver ? 260 : 850, true));
+                }
+            }
+            if (videos.isEmpty()) throw new IllegalStateException("No video session");
+        }
 
         if (this.powerManager != null) {
             try {
@@ -106,16 +137,16 @@ public class ScreenShareManager {
         this.mediaProjection.registerCallback(new MediaProjection.Callback() {
             @Override
             public void onStop() {
-                if (ScreenShareManager.this.stoppingByApp) {
-                    return;
+                synchronized (ScreenShareManager.this) {
+                    if (stoppingByApp || mediaProjection != projection) return;
+                    ScreenShareManager.this.stopShareInternal();
                 }
-                ScreenShareManager.this.stopShareInternal();
                 final OnStoppedBySystemListener listener = ScreenShareManager.this.stoppedBySystemListener;
                 if (listener != null) {
                     ScreenShareManager.this.mainHandler.post(new Runnable() {
                         @Override
                         public void run() {
-                            listener.onScreenShareStoppedBySystem();
+                            if (mediaProjection == null) listener.onScreenShareStoppedBySystem();
                         }
                     });
                 }
@@ -126,81 +157,90 @@ public class ScreenShareManager {
                 "ScreenShare",
                 this.width,
                 this.height,
-                1,
+                metrics.densityDpi,
                 16, // DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR
                 this.imageReader.getSurface(),
                 null,
                 this.handler
         );
 
-        this.imageReader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
-            @Override
-            public void onImageAvailable(ImageReader reader) {
-                Image image = null;
-                try {
-                    image = reader.acquireLatestImage();
-                    if (image == null) {
+        if (virtualDisplay == null) throw new IllegalStateException("No virtual display");
+        // Poll the latest image instead of discarding the final change while waiting for an ACK.
+        final Handler worker = handler;
+        worker.post(new Runnable() {
+            @Override public void run() {
+                long start = SystemClock.uptimeMillis();
+                synchronized (ScreenShareManager.this) {
+                    if (!isSharing || mediaProjection != projection) return;
+                    try {
+                        pumpFrame();
+                    } catch (RuntimeException error) {
+                        Log.e(TAG, "Screen transmission stopped", error);
+                        stopShareInternal();
+                        mainHandler.post(() -> {
+                            if (mediaProjection == null && stoppedBySystemListener != null)
+                                stoppedBySystemListener.onScreenShareStoppedBySystem();
+                        });
                         return;
                     }
-                    if (ScreenShareManager.this.powerManager != null && !ScreenShareManager.this.powerManager.isInteractive()) {
-                        // Screen is turned off / phone is locked.
-                        // Skip processing to avoid 100% CPU lockup and severe audio thread starvation.
-                        return;
-                    }
-                    long now = SystemClock.uptimeMillis();
-                    if (now - ScreenShareManager.this.lastFrameTimestampMs < MIN_FRAME_INTERVAL_MS) {
-                        // Drop excessive frames (e.g. on 90Hz/120Hz displays) to maintain stable audio & network streaming
-                        return;
-                    }
-                    ScreenShareManager.this.lastFrameTimestampMs = now;
-                    processImage(image);
-                } catch (Exception e) {
-                    Log.e(TAG, "Error acquiring image", e);
-                } finally {
-                    if (image != null) {
-                        try {
-                            image.close();
-                        } catch (Exception ignored) {
-                        }
-                    }
+                    worker.postAtTime(this, Math.max(start + frameInterval, SystemClock.uptimeMillis() + 1));
                 }
             }
-        }, this.handler);
+        });
     }
 
-    private void processImage(Image image) {
-        Image.Plane[] planes = image.getPlanes();
-        ByteBuffer buffer = planes[0].getBuffer();
-        int rowStride = planes[0].getRowStride();
-        int frameSize = this.width * this.height * 4;
-        byte[] frameBuffer = getOrCreateFrameBuffer(frameSize);
-        int offset = 0;
-
-        for (int row = 0; row < this.height; row++) {
-            buffer.position(row * rowStride);
-            buffer.get(frameBuffer, offset, this.width * 4);
-            offset += this.width * 4;
+    private void pumpFrame() {
+        for (java.util.Map.Entry<TeamTalkBase, Integer> entry : channels.entrySet()) {
+            if (entry.getValue() <= 0 || entry.getKey().getMyChannelID() != entry.getValue())
+                throw new IllegalStateException("Screen share channel changed");
         }
-
-        DesktopWindow desktopWindow = new DesktopWindow();
-        desktopWindow.nWidth = this.width;
-        desktopWindow.nHeight = this.height;
-        desktopWindow.bmpFormat = 4; // BMP_RGBA_32BIT
-        desktopWindow.nBytesPerLine = this.width * 4;
-        desktopWindow.frameBuffer = frameBuffer;
-
-        List<TeamTalkBase> clients = this.clientProvider != null ? this.clientProvider.getClients() : null;
-        if (clients != null) {
-            for (TeamTalkBase client : clients) {
-                if (client != null && (client.getFlags() & 32768) != 0 && client.getMyChannelID() > 0) {
-                    try {
-                        client.sendDesktopWindow(desktopWindow, 0);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error sending desktop window", e);
-                    }
-                }
+        boolean video = !videos.isEmpty();
+        if (powerManager != null && !powerManager.isInteractive()) {
+            hasFrame = false;
+            try (Image ignored = imageReader.acquireLatestImage()) { }
+            return;
+        }
+        List<TeamTalkBase> clients = video ? null : clientProvider.getClients();
+        if (!video) {
+            if (clients == null) return;
+            boolean ready = false;
+            for (TeamTalkBase client : clients) if (canSend(client)) { ready = true; break; }
+            if (!ready) return;
+        }
+        try (Image image = imageReader.acquireLatestImage()) {
+            if (image != null) {
+                Image.Plane plane = image.getPlanes()[0];
+                if (plane.getPixelStride() != 4) throw new IllegalStateException("Expected RGBA");
+                byte[] pixels = getOrCreateFrameBuffer(width * height * 4);
+                VideoPixels.copyRgba(plane.getBuffer(), plane.getRowStride(), width, height, pixels);
+                hasFrame = true;
+            } else if (!video || !hasFrame) {
+                return;
             }
         }
+        if (video) {
+            // Keep the VP8 stream decodable for late joiners even on a static screen.
+            for (LiveVideo sender : videos.values())
+                if (!sender.send(cachedFrameBuffer)) throw new IllegalStateException("Channel changed");
+            return;
+        }
+        DesktopWindow desktop = new DesktopWindow();
+        desktop.nWidth = width;
+        desktop.nHeight = height;
+        desktop.bmpFormat = dk.bearware.BitmapFormat.BMP_RGB32;
+        desktop.nBytesPerLine = width * 4;
+        desktop.frameBuffer = cachedFrameBuffer;
+        desktop.nProtocol = dk.bearware.DesktopProtocol.DESKTOPPROTOCOL_ZLIB_1;
+        for (TeamTalkBase client : clients)
+            if (canSend(client)) client.sendDesktopWindow(desktop, dk.bearware.BitmapFormat.BMP_RGB16_555);
+    }
+
+    private boolean canSend(TeamTalkBase client) {
+        if (client == null || !channels.containsKey(client) || stoppingByApp || !isSharing) return false;
+        int flags = client.getFlags();
+        return (flags & dk.bearware.ClientFlag.CLIENT_AUTHORIZED) != 0
+                && (flags & dk.bearware.ClientFlag.CLIENT_TX_DESKTOP) == 0
+                && client.getMyChannelID() == channels.get(client);
     }
 
     public synchronized void stopShare() {
@@ -214,7 +254,10 @@ public class ScreenShareManager {
         if (this.isSharing) {
             this.isSharing = false;
             List<TeamTalkBase> clients = this.clientProvider != null ? this.clientProvider.getClients() : null;
-            if (clients != null) {
+            if (!videos.isEmpty()) {
+                for (LiveVideo sender : videos.values()) sender.close();
+                videos.clear();
+            } else if (clients != null) {
                 for (TeamTalkBase client : clients) {
                     if (client != null) {
                         try {
@@ -246,6 +289,7 @@ public class ScreenShareManager {
                 } catch (Exception ignored) {}
                 this.screenShareWakeLock = null;
             }
+            channels.clear();
             this.cachedFrameBuffer = null;
         }
     }

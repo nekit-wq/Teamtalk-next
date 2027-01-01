@@ -1,5 +1,5 @@
-# TeamTalk 5 JNI shared library for Android 5.0 (arm64-v8a), API level 21
+# Android · arm64-v8a
 
-Copy shared library **libTeamTalk5-jni.so** or
-**libTeamTalk5Pro-jni.so** from [TeamTalk 5
-SDK](http://bearware.dk/?page_id=419) here.
+Вариант входит в универсальный APK и доступен отдельно. Проверьте наличие библиотек libTeamTalk5-jni.so и libttpython.so. При замене SDK обновляйте только первую из них.
+
+[Сборка клиента](../../../../README.md) · [Обновление SDK](../../../../../sdk/README.md)

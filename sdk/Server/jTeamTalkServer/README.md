@@ -1,4 +1,8 @@
-# TeamTalk 5 Java Server
+# TeamTalk server example for Java
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+Use the server-side JNI library with this example. The Android client packages the client-side library.
 
 Building the TeamTalk 5 Java server requires TeamTalk 5 SDK Professional Edition.
 

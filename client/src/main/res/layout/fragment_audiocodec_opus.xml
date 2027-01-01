@@ -1,34 +1,39 @@
-<?xml version="1.0" encoding="utf-8"?>
-<ScrollView android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true"
-  xmlns:android="http://schemas.android.com/apk/res/android">
-    <LinearLayout android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/opus_application" />
-            <Spinner android:id="@+id/opus_appSpin" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="12dp" />
-        </LinearLayout>
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_samplerate" />
-            <Spinner android:id="@+id/opus_samplerateSpin" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="12dp" />
-        </LinearLayout>
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_audchan" />
-            <Spinner android:id="@+id/opus_audchanSpin" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="12dp" />
-        </LinearLayout>
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_bitrate" />
-            <SeekBar android:id="@+id/opus_bitrateSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:layout_marginRight="8dp" android:layout_weight="1.0" android:contentDescription="@string/opusbitrate" />
-            <TextView android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:id="@+id/opus_brTextView" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-        </LinearLayout>
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/opus_vbrCheckBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/text_vbr" />
-        <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/opus_dtxCheckBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:text="@string/text_ignore_silence" />
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_txinterval" />
-            <SeekBar android:id="@+id/opus_txintervalSeekBar" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:layout_marginRight="8dp" android:layout_weight="1.0" android:contentDescription="@string/opusinterval" />
-            <TextView android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant" android:id="@+id/opus_txintervalTextView" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-        </LinearLayout>
-        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <TextView android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_framesize" />
-            <Spinner android:id="@+id/opus_fsmsecSpin" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="12dp" />
-        </LinearLayout>
+<?xml version='1.0' encoding='utf-8'?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+  <LinearLayout android:orientation="vertical" android:padding="16dp" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/codec_panel" android:padding="16dp" android:layout_marginBottom="12dp">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/codec_format" android:textSize="17sp" android:textStyle="bold" android:textColor="?attr/colorPrimary" android:layout_marginBottom="12dp" android:accessibilityHeading="true" />
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:orientation="vertical">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/opus_application" android:labelFor="@id/opus_appSpin" />
+        <Spinner android:id="@+id/opus_appSpin" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+      </LinearLayout>
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:orientation="vertical">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_samplerate" android:labelFor="@id/opus_samplerateSpin" />
+        <Spinner android:id="@+id/opus_samplerateSpin" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+      </LinearLayout>
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:orientation="vertical">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_audchan" android:labelFor="@id/opus_audchanSpin" />
+        <Spinner android:id="@+id/opus_audchanSpin" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+      </LinearLayout>
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginBottom="10dp">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_framesize" android:labelFor="@id/opus_fsmsecSpin" />
+        <Spinner android:id="@+id/opus_fsmsecSpin" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" />
+      </LinearLayout>
     </LinearLayout>
+    <LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/codec_panel" android:padding="16dp" android:layout_marginBottom="12dp">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/codec_quality" android:textSize="17sp" android:textStyle="bold" android:textColor="?attr/colorPrimary" android:layout_marginBottom="12dp" android:accessibilityHeading="true" />
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:orientation="vertical">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_bitrate" android:labelFor="@id/opus_bitrateSeekBar" />
+        <TextView android:textSize="16sp" android:textColor="?attr/colorPrimary" android:id="@+id/opus_brTextView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold" />
+        <SeekBar android:id="@+id/opus_bitrateSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/opusbitrate" android:minHeight="48dp" />
+      </LinearLayout>
+      <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/opus_vbrCheckBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="8dp" android:text="@string/text_vbr" android:minHeight="52dp" />
+      <com.google.android.material.materialswitch.MaterialSwitch android:id="@+id/opus_dtxCheckBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="12dp" android:text="@string/text_ignore_silence" android:minHeight="52dp" />
+      <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="10dp" android:orientation="vertical">
+        <TextView android:textSize="15sp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/text_txinterval" android:labelFor="@id/opus_txintervalSeekBar" />
+        <TextView android:textSize="16sp" android:textColor="?attr/colorPrimary" android:id="@+id/opus_txintervalTextView" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textStyle="bold" />
+        <SeekBar android:id="@+id/opus_txintervalSeekBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/opusinterval" android:minHeight="48dp" />
+      </LinearLayout>
+    </LinearLayout>
+  </LinearLayout>
 </ScrollView>

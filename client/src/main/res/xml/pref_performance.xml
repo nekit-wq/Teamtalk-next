@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <PreferenceCategory android:title="@string/stream_options">
+        <org.nekit.ttproplus.gui.MaterialSwitchPreference android:key="stream_auto"
+            android:title="@string/stream_auto" android:defaultValue="true" />
+        <org.nekit.ttproplus.gui.MaterialSwitchPreference android:key="stream_saver"
+            android:title="@string/stream_saver" android:defaultValue="false" android:summary="@string/stream_saver_hint" />
+        <org.nekit.ttproplus.gui.MaterialSwitchPreference android:key="stream_voice_only"
+            android:title="@string/stream_voice_only" android:defaultValue="false" android:summary="@string/stream_voice_hint" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/pref_category_battery_shield">
         <Preference
             android:key="pref_btn_ignore_battery"

@@ -3,6 +3,7 @@
     <PreferenceCategory android:title="@string/pref_cat_soundsystem_input" android:key="cat_soundsystem_input">
         <org.nekit.ttproplus.gui.MaterialPreference android:title="@string/pref_title_experimental_capture_mode" android:key="experimental_capture_mode" android:summary="@string/pref_summary_experimental_capture_mode" />
         <org.nekit.ttproplus.gui.MaterialPreference android:title="@string/pref_title_experimental_input_device" android:key="experimental_input_device" android:summary="@string/pref_summary_experimental_input_device" />
+        <org.nekit.ttproplus.gui.MaterialSwitchPreference android:key="mic_auto_fallback" android:title="@string/mic_auto_fallback" android:summary="@string/mic_auto_fallback_hint" android:defaultValue="true" />
         <org.nekit.ttproplus.gui.MaterialPreference android:title="@string/pref_title_detected_microphones" android:key="detected_microphones" android:summary="@string/pref_summary_detected_microphones" />
         <org.nekit.ttproplus.gui.MaterialSwitchPreference android:title="@string/pref_title_voice_processing_checkbox" android:key="voiceprocessing_checkbox" android:summary="@string/pref_summary_voice_processing_checkbox" android:defaultValue="false" />
         <org.nekit.ttproplus.gui.MaterialSwitchPreference android:title="@string/pref_title_mic_enhancements" android:key="mic_enhancements_checkbox" android:summary="@string/pref_summary_mic_enhancements" android:defaultValue="false" />

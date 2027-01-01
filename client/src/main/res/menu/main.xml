@@ -2,6 +2,7 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
       xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <item android:id="@+id/action_park" android:title="@string/multi_park" app:showAsAction="never" android:orderInCategory="3" />
     <item
         android:id="@+id/action_mute_tts"
         android:orderInCategory="80"
@@ -29,10 +30,6 @@
         android:title="@string/menu_section_channel_media">
         <menu>
             <item
-                android:id="@+id/action_profile"
-                android:icon="@drawable/ic_pref_nickname"
-                android:title="@string/profile_title"/>
-            <item
                 android:id="@+id/action_statusnick"
                 android:title="@string/action_statusnick"/>
             <item
@@ -56,6 +53,13 @@
             <item
                 android:id="@+id/action_voice_changer"
                 android:title="@string/voice_changer_title"/>
+            <item
+                android:id="@+id/action_camera"
+                android:title="@string/camera_broadcast"/>
+            <item
+                android:id="@+id/action_camera_stop"
+                android:visible="false"
+                android:title="@string/camera_stop"/>
             <item
                 android:id="@+id/action_share_screen"
                 android:title="@string/text_screenshare_start"/>

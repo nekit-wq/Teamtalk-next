@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import dk.bearware.TeamTalkBase;
 import org.nekit.ttproplus.BuildConfig;
 import android.app.Activity;
@@ -199,7 +201,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         if (getService() == null || getClient() == null || getService().getUsers() == null) {
             return;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         User myself = getService().getUsers().get(Integer.valueOf(getClient().getMyUserID()));
         if (myself != null) {
             ServerEntry serverEntry = getService().getServerEntry();
@@ -289,7 +291,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                 if (service != null) {
                     service.setMediaProjectionData(resultCode, data);
                 }
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+                SharedPreferences prefs = ProfileStore.settings(this);
                 String source = pendingInputSource != null ? pendingInputSource : "internal";
                 prefs.edit().putString(Preferences.PREF_SOUNDSYSTEM_INPUT_SOURCE, source).apply();
                 pendingInputSource = null;
@@ -413,13 +415,14 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
     public static void bindPreferenceSummaryToValue(Preference preference) {
         if (preference == null) return;
         preference.setOnPreferenceChangeListener(sBindPreferenceSummaryToValueListener);
-        sBindPreferenceSummaryToValueListener.onPreferenceChange(preference, PreferenceManager.getDefaultSharedPreferences(preference.getContext()).getString(preference.getKey(), ""));
+        sBindPreferenceSummaryToValueListener.onPreferenceChange(preference, ProfileStore.settings(preference.getContext()).getString(preference.getKey(), ""));
     }
 
     public static class GeneralPreferenceFragment extends PreferenceFragment {
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_general);
             PreferencesActivity.bindPreferenceSummaryToValue(findPreference(Preferences.PREF_GENERAL_NICKNAME));
             PreferencesActivity.bindPreferenceSummaryToValue(findPreference(Preferences.PREF_GENERAL_STATUSMSG));
@@ -537,6 +540,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_serverlist);
         }
 
@@ -561,6 +565,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_soundevents);
         }
     }
@@ -569,6 +574,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_connection);
         }
 
@@ -603,6 +609,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_tts);
             final Preference masterToggle = findPreference("pref_master_tts_toggle");
             if (masterToggle != null) {
@@ -616,9 +623,10 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                     }
                 });
             }
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity().getBaseContext());
+            SharedPreferences prefs = ProfileStore.settings(getActivity().getBaseContext());
             TTSWrapper tts = new TTSWrapper(getActivity().getBaseContext(), prefs.getString("pref_speech_engine", TTSWrapper.defaultEngineName));
             List<TextToSpeech.EngineInfo> engines = tts.getEngines();
+            tts.shutdown();
             ListPreference enginePrefs = (ListPreference) findPreference("pref_speech_engine");
             ArrayList<String> entries = new ArrayList<>();
             ArrayList<String> values = new ArrayList<>();
@@ -653,6 +661,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_soundsystem);
             Preference eqPref = findPreference("pref_open_equalizer");
             if (eqPref != null) {
@@ -677,7 +686,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         }
 
         private void setupExperimentalCapturePreferences() {
-            final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            final SharedPreferences prefs = ProfileStore.settings(getActivity());
 
             final Preference captureModePref = findPreference(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_CAPTURE_MODE);
             if (captureModePref != null) {
@@ -741,7 +750,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
             final List<MicrophoneInputHelper.InputModeOption> options = MicrophoneInputHelper.getExperimentalCaptureModes(getActivity());
             String[] titles = new String[options.size()];
             int current = MicrophoneInputHelper.getExperimentalCaptureMode(prefs);
-            int selectedIdx = 0;
+            int selectedIdx = -1;
             for (int i = 0; i < options.size(); i++) {
                 titles[i] = options.get(i).title;
                 if (options.get(i).deviceId == current) {
@@ -756,10 +765,6 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                             int chosenMode = options.get(which).deviceId;
                             prefs.edit().putInt(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_CAPTURE_MODE, chosenMode).apply();
                             updateCaptureModeSummary(pref, prefs);
-                            PreferencesActivity act = (PreferencesActivity) getActivity();
-                            if (act != null && act.getService() != null) {
-                                act.getService().applyConfiguredInputDeviceSelection();
-                            }
                             dialog.dismiss();
                         }
                     })
@@ -775,7 +780,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
             final List<MicrophoneInputHelper.InputDeviceOption> options = MicrophoneInputHelper.getAvailableExperimentalInputDevices(getActivity());
             String[] titles = new String[options.size()];
             String current = MicrophoneInputHelper.getExperimentalInputDeviceId(prefs);
-            int selectedIdx = 0;
+            int selectedIdx = -1;
             for (int i = 0; i < options.size(); i++) {
                 titles[i] = options.get(i).title;
                 if (TextUtils.equals(options.get(i).deviceId, current)) {
@@ -790,10 +795,6 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                             String chosenId = options.get(which).deviceId;
                             prefs.edit().putString(Preferences.PREF_SOUNDSYSTEM_EXPERIMENTAL_INPUT_DEVICE, chosenId).apply();
                             updateInputDeviceSummary(pref, prefs);
-                            PreferencesActivity act = (PreferencesActivity) getActivity();
-                            if (act != null && act.getService() != null) {
-                                act.getService().applyConfiguredInputDeviceSelection();
-                            }
                             dialog.dismiss();
                         }
                     })
@@ -867,7 +868,12 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_about);
+            findPreference("setup_again").setOnPreferenceClickListener(pref -> {
+                startActivity(new Intent(getActivity(), WelcomeActivity.class));
+                return true;
+            });
             Preference prefVersion = findPreference("pref_about_client_version");
             if (prefVersion != null) {
                 prefVersion.setSummary(BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")");
@@ -887,6 +893,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_antispam);
 
             Preference ignorePref = findPreference("pref_open_ignore_list");
@@ -942,6 +949,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_recording);
             Preference openRecPref = findPreference("pref_open_recordings_manager");
             if (openRecPref != null) {
@@ -968,7 +976,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         }
 
         private void updatePathSummary(Preference pathPref) {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+            SharedPreferences prefs = ProfileStore.settings(getActivity());
             String path = prefs.getString(Preferences.PREF_RECORDING_PATH, "");
             if (path.isEmpty()) {
                 File defaultDir = Utils.getRecordingsDirectory(getActivity());
@@ -996,7 +1004,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                 folderPath = treeUri.toString();
             }
             if (folderPath != null) {
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getActivity());
+                SharedPreferences prefs = ProfileStore.settings(getActivity());
                 prefs.edit().putString(Preferences.PREF_RECORDING_PATH, folderPath).apply();
                 Preference pathPref = findPreference(Preferences.PREF_RECORDING_PATH);
                 if (pathPref != null) {
@@ -1042,6 +1050,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_background_mgmt);
             PreferencesActivity.bindPreferenceSummaryToValue(findPreference(Preferences.PREF_BG_MGMT_DISPLAY_TYPE));
             SwitchPreference bgMgmtPref = (SwitchPreference) findPreference(Preferences.PREF_BG_MGMT_ENABLED);
@@ -1059,7 +1068,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
 
                 public boolean lambda$onCreate$0(Preference preference, Object newValue) {
             boolean enabled = ((Boolean) newValue).booleanValue();
-            String type = PreferenceManager.getDefaultSharedPreferences(getActivity()).getString(Preferences.PREF_BG_MGMT_DISPLAY_TYPE, "window");
+            String type = ProfileStore.settings(getActivity()).getString(Preferences.PREF_BG_MGMT_DISPLAY_TYPE, "window");
             if (!enabled || !"window".equals(type) || Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(getActivity())) {
                 return true;
             }
@@ -1074,7 +1083,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
             super.onResume();
             SwitchPreference bgMgmtPref = (SwitchPreference) findPreference(Preferences.PREF_BG_MGMT_ENABLED);
             if (bgMgmtPref != null) {
-                String type = PreferenceManager.getDefaultSharedPreferences(getActivity()).getString(Preferences.PREF_BG_MGMT_DISPLAY_TYPE, "window");
+                String type = ProfileStore.settings(getActivity()).getString(Preferences.PREF_BG_MGMT_DISPLAY_TYPE, "window");
                 if (Build.VERSION.SDK_INT >= 23 && "window".equals(type) && !Settings.canDrawOverlays(getActivity())) {
                     bgMgmtPref.setChecked(false);
                 }
@@ -1092,13 +1101,14 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_display);
             Preference themePref = findPreference(ThemeHelper.THEME_PREF_KEY);
             if (themePref != null) {
                 themePref.setOnPreferenceChangeListener((preference, newValue) -> {
                     Activity activity = getActivity();
                     if (activity != null) {
-                        PreferenceManager.getDefaultSharedPreferences(activity)
+                        ProfileStore.settings(activity)
                                 .edit()
                                 .putString(ThemeHelper.THEME_PREF_KEY, String.valueOf(newValue))
                                 .commit();
@@ -1121,6 +1131,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_performance);
 
             Preference ignoreBattery = findPreference("pref_btn_ignore_battery");
@@ -1183,6 +1194,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
         @Override
         public void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
+            getPreferenceManager().setSharedPreferencesName(ProfileStore.settingsName(getActivity()));
             addPreferencesFromResource(R.xml.pref_debug);
             refreshUI();
         }
@@ -1229,11 +1241,7 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                         return true;
                     }
                     String text = CrashHistoryManager.getAllCrashesFormatted(activity);
-                    Intent intent = new Intent(Intent.ACTION_SEND);
-                    intent.setType("text/plain");
-                    intent.putExtra(Intent.EXTRA_SUBJECT, "TeamTalk Next Crash Log");
-                    intent.putExtra(Intent.EXTRA_TEXT, text);
-                    startActivity(Intent.createChooser(intent, getString(R.string.pref_debug_share_all)));
+                    shareCrashLogAsTxtFile(activity, "teamtalk_crash_log.txt", "TeamTalk Next Crash Log", text, getString(R.string.pref_debug_share_all));
                     return true;
                 });
             }
@@ -1352,11 +1360,8 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                         }
                     })
                     .setNeutralButton(R.string.recordings_action_share, (dialog, which) -> {
-                        Intent intent = new Intent(Intent.ACTION_SEND);
-                        intent.setType("text/plain");
-                        intent.putExtra(Intent.EXTRA_SUBJECT, "TeamTalk Crash Report " + entry.dateStr);
-                        intent.putExtra(Intent.EXTRA_TEXT, formatted);
-                        startActivity(Intent.createChooser(intent, getString(R.string.recordings_action_share)));
+                        String safeDate = entry.dateStr != null ? entry.dateStr.replaceAll("[^a-zA-Z0-9._-]", "_") : "report";
+                        shareCrashLogAsTxtFile(activity, "teamtalk_crash_" + safeDate + ".txt", "TeamTalk Crash Report " + entry.dateStr, formatted, getString(R.string.recordings_action_share));
                     })
                     .setNegativeButton(R.string.button_close, null)
                     .show();
@@ -1384,14 +1389,29 @@ public class PreferencesActivity extends PreferenceActivity implements TeamTalkC
                         }
                     })
                     .setNeutralButton(R.string.recordings_action_share, (dialog, which) -> {
-                        Intent intent = new Intent(Intent.ACTION_SEND);
-                        intent.setType("text/plain");
-                        intent.putExtra(Intent.EXTRA_SUBJECT, "TeamTalk Crash History");
-                        intent.putExtra(Intent.EXTRA_TEXT, allText);
-                        startActivity(Intent.createChooser(intent, getString(R.string.recordings_action_share)));
+                        shareCrashLogAsTxtFile(activity, "teamtalk_crash_history.txt", "TeamTalk Crash History", allText, getString(R.string.recordings_action_share));
                     })
                     .setNegativeButton(R.string.button_close, null)
                     .show();
+        }
+
+        private void shareCrashLogAsTxtFile(Activity activity, String fileName, String subject, String content, String chooserTitle) {
+            try {
+                java.io.File outFile = new java.io.File(activity.getCacheDir(), fileName);
+                try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outFile)) {
+                    fos.write((content != null ? content : "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                        activity, activity.getPackageName() + ".fileprovider", outFile);
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("text/plain");
+                intent.putExtra(Intent.EXTRA_SUBJECT, subject);
+                intent.putExtra(Intent.EXTRA_STREAM, uri);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(intent, chooserTitle));
+            } catch (Exception e) {
+                Toast.makeText(activity, "Export error: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            }
         }
     }
 

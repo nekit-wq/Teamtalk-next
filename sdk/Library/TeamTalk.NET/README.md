@@ -1,4 +1,8 @@
-# .NET managed DLL for TeamTalk DLL
+# TeamTalk for .NET
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+The managed assembly wraps the native TeamTalk library. Match the process architecture to the native DLL.
 
 This project contains a .NET DLL with wrappers classes for the C-API
 [TeamTalk DLL](../TeamTalk_DLL).

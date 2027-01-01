@@ -1,4 +1,8 @@
-# Java Native Interface for TeamTalk DLL
+# Java and Android bindings
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+The Android client uses TeamTalkBase. Keep Java declarations, JNI exports and TeamTalk.h synchronized. For microphone EQ, check setMicrophoneEqualizer in both the JAR and each ABI.
 
 C++ source code for JNI calls in *jni* sub-directory. Java wrapper
 classes in *src* sub-directory.

@@ -129,7 +129,12 @@ private:
 #endif
     std::vector<char> m_encbuf;
     std::vector<float> m_mic_eq_gains_db;
-    std::vector<std::vector<float>> m_mic_eq_state;
+    struct MicFilter { float b0, b1, b2, a2; };
+    struct MicHistory { float z1 = 0, z2 = 0; };
+    std::vector<MicFilter> m_mic_filters;
+    std::vector<MicHistory> m_mic_history;
+    int m_mic_rate = 0;
+    int m_mic_channels = 0;
     std::vector<short> m_echobuf;
     teamtalk::AudioCodec m_codec;
 

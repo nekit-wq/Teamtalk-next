@@ -7,7 +7,13 @@ import dk.bearware.User;
 import dk.bearware.UserState;
 
 public class UserCached {
-    int subscriptions;
+    private int subscriptions;
+    private int unspecified;
+
+    public void preserveSubscriptions(UserCached previous, int mask) {
+        unspecified = previous == null ? mask : previous.unspecified & mask;
+        subscriptions = (subscriptions & ~mask) | (previous == null ? 0 : previous.subscriptions & mask);
+    }
     boolean voiceMute, mediaMute;
     int voiceVolume, mediaVolume;
     boolean voiceLeftSpeaker, voiceRightSpeaker,
@@ -31,18 +37,18 @@ public class UserCached {
         mediaRightSpeaker = user.stereoPlaybackMediaFile[1];
     }
 
-    public void sync(TeamTalkBase ttclient, User user) {
+    public void sync(TeamTalkBase ttclient, User user, int excluded) {
         ttclient.setUserMute(user.nUserID, StreamType.STREAMTYPE_VOICE, voiceMute);
         ttclient.setUserMute(user.nUserID, StreamType.STREAMTYPE_MEDIAFILE_AUDIO, mediaMute);
         ttclient.setUserVolume(user.nUserID, StreamType.STREAMTYPE_VOICE, voiceVolume);
         ttclient.setUserVolume(user.nUserID, StreamType.STREAMTYPE_MEDIAFILE_AUDIO, mediaVolume);
         ttclient.setUserStereo(user.nUserID, StreamType.STREAMTYPE_VOICE, voiceLeftSpeaker, voiceRightSpeaker);
         ttclient.setUserStereo(user.nUserID, StreamType.STREAMTYPE_MEDIAFILE_AUDIO, mediaLeftSpeaker, mediaRightSpeaker);
-        if (subscriptions != user.uLocalSubscriptions)
-        {
-            ttclient.doUnsubscribe(user.nUserID, user.uLocalSubscriptions ^ subscriptions);
-            ttclient.doSubscribe(user.nUserID, subscriptions);
-        }
+        int desired = (subscriptions | (user.uLocalSubscriptions & unspecified)) & ~excluded;
+        int remove = user.uLocalSubscriptions & ~desired;
+        int add = desired & ~user.uLocalSubscriptions;
+        if (remove != 0) ttclient.doUnsubscribe(user.nUserID, remove);
+        if (add != 0) ttclient.doSubscribe(user.nUserID, add);
         ttclient.pumpMessage(ClientEvent.CLIENTEVENT_USER_STATECHANGE, user.nUserID);
     }
 }

@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
-  xmlns:android="http://schemas.android.com/apk/res/android">
-    <com.google.android.material.tabs.TabLayout android:textColor="?attr/colorOnSurfaceVariant" android:id="@+id/tab_layout" android:background="?attr/colorSurface" android:paddingTop="4dp" android:paddingBottom="4dp" android:layout_width="match_parent" android:layout_height="wrap_content" />
-    <androidx.viewpager.widget.ViewPager android:id="@+id/pager" android:layout_width="match_parent" android:layout_height="match_parent" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="?attr/colorSurface" android:orientation="vertical">
+    <com.google.android.material.tabs.TabLayout android:id="@+id/tab_layout"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        app:tabMode="scrollable" app:tabIndicatorFullWidth="false"
+        app:tabSelectedTextColor="?attr/colorPrimary" />
+    <androidx.viewpager.widget.ViewPager android:id="@+id/pager"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/codec_save"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginStart="16dp" android:layout_marginEnd="16dp"
+        android:layout_marginTop="4dp" android:layout_marginBottom="8dp"
+        android:minHeight="52dp" android:text="@string/action_save" />
 </LinearLayout>

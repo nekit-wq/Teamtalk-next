@@ -1,5 +1,5 @@
-# TeamTalk 5 JNI shared library for Android 5.0 (x86_64), API level 21
+# Android · x86_64
 
-Copy shared library **libTeamTalk5-jni.so** or
-**libTeamTalk5Pro-jni.so** from [TeamTalk 5
-SDK](http://bearware.dk/?page_id=419) here.
+Эта архитектура исключена из текущей конфигурации APK. Для поддержки эмулятора потребуются совместимые библиотеки TeamTalk и Python, а также изменение списка ABI в Gradle.
+
+[Сборка клиента](../../../../README.md) · [Обновление SDK](../../../../../sdk/README.md)

@@ -1088,6 +1088,29 @@ TEAMTALKDLL_API TTBOOL TT_StartVideoCaptureTransmission(IN TTInstance* lpTTInsta
     return static_cast<TTBOOL>(clientnode->OpenVideoCaptureSession(codec));
 }
 
+TEAMTALKDLL_API INT32 TT_StartExternalVideo(TTInstance* instance, INT32 channel, INT32 width,
+                                               INT32 height, INT32 fps, INT32 bitrate, TTBOOL screen)
+{
+    clientnode_t node;
+    GET_CLIENTNODE_RET(node, instance, 0);
+    return node->StartExternalVideo(channel, width, height, fps, bitrate, screen != 0);
+}
+
+TEAMTALKDLL_API TTBOOL TT_SubmitExternalVideo(TTInstance* instance, INT32 stream, char* data, INT32 length)
+{
+    clientnode_t node;
+    GET_CLIENTNODE_RET(node, instance, FALSE);
+    return static_cast<TTBOOL>(node->SubmitExternalVideo(stream, data, length));
+}
+
+TEAMTALKDLL_API TTBOOL TT_StopExternalVideo(TTInstance* instance, INT32 stream)
+{
+    clientnode_t node;
+    GET_CLIENTNODE_RET(node, instance, FALSE);
+    node->StopExternalVideo(stream);
+    return TRUE;
+}
+
 TEAMTALKDLL_API TTBOOL TT_StopVideoCaptureTransmission(IN TTInstance* lpTTInstance)
 {
     clientnode_t clientnode;

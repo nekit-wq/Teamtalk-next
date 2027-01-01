@@ -63,9 +63,12 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
         layoutEmpty = findViewById(R.id.layout_empty_plugins);
         textPluginsPath = findViewById(R.id.text_plugins_path);
 
-        if (PluginManager.getInstance().getContext() == null) {
-            PluginManager.getInstance().init(getApplicationContext(), null);
-        }
+        try {
+            if (PluginManager.getInstance().getContext() == null) {
+                PluginManager.getInstance().init(getApplicationContext(), null);
+            }
+        } catch (Throwable ignored) {}
+        PluginManager.getInstance().setCurrentActivity(this);
 
         File extDir = PluginManager.getInstance().getExternalPluginsDir();
         String displayPath = extDir != null ? extDir.getAbsolutePath() : "";
@@ -89,8 +92,16 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        PluginManager.getInstance().setCurrentActivity(this);
+        refreshPlugins();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        PluginManager.getInstance().setCurrentActivity(null);
         PluginManager.getInstance().unregisterLifecycleListener(this);
     }
 
@@ -179,11 +190,14 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
             }
         }
         if (fileName == null || fileName.trim().isEmpty()) {
-            fileName = "plugin_" + System.currentTimeMillis() + ".jar";
+            fileName = "plugin_" + System.currentTimeMillis() + ".plugin";
         }
         fileName = new File(fileName).getName();
-        if (!fileName.toLowerCase().endsWith(".jar") && !fileName.toLowerCase().endsWith(".dex") && !fileName.toLowerCase().endsWith(".apk") && !fileName.toLowerCase().endsWith(".zip")) {
-            fileName += ".jar";
+        String lower = fileName.toLowerCase();
+        if (!lower.endsWith(".plugin") && !lower.endsWith(".py")
+                && !lower.endsWith(".jar") && !lower.endsWith(".dex")
+                && !lower.endsWith(".apk") && !lower.endsWith(".zip")) {
+            fileName += ".plugin";
         }
         return fileName;
     }
@@ -234,6 +248,8 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
             PluginContainer container = getItem(position);
             PluginInfo info = container.getInfo();
 
+            TextView typeIconView = convertView.findViewById(R.id.plugin_type_icon);
+            TextView formatBadgeView = convertView.findViewById(R.id.plugin_format_badge);
             TextView nameView = convertView.findViewById(R.id.plugin_name);
             TextView versionView = convertView.findViewById(R.id.plugin_version);
             TextView authorIdView = convertView.findViewById(R.id.plugin_author_id);
@@ -241,7 +257,17 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
             TextView errorView = convertView.findViewById(R.id.plugin_error);
             SwitchCompat switchEnable = convertView.findViewById(R.id.plugin_switch);
             Button btnDelete = convertView.findViewById(R.id.plugin_btn_delete);
+            Button btnDetails = convertView.findViewById(R.id.plugin_btn_details);
             Button btnAction = convertView.findViewById(R.id.plugin_btn_action);
+
+            boolean isPython = container.getPlugin() instanceof org.nekit.ttproplus.plugin.PythonPlugin;
+            boolean isFolder = container.getSourceFile() != null && container.getSourceFile().isDirectory();
+            if (typeIconView != null) {
+                typeIconView.setText(isPython ? (isFolder ? "DIR" : "PY") : "DEX");
+            }
+            if (formatBadgeView != null) {
+                formatBadgeView.setText(isPython ? (isFolder ? "Python (папка)" : "Python (.plugin)") : "Dalvik (.jar/.dex)");
+            }
 
             nameView.setText(info.getName());
             versionView.setText("v" + info.getVersion());
@@ -286,17 +312,44 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
             // Check if plugin has registered actions
             List<String> actions = container.getRegisteredActions();
             if (!actions.isEmpty() && container.isEnabled()) {
-                String actionId = actions.get(0);
-                PluginAction action = PluginManager.getInstance().getRegisteredActions().get(actionId);
-                if (action != null) {
-                    btnAction.setText(action.getTitle());
-                    btnAction.setVisibility(View.VISIBLE);
-                    btnAction.setOnClickListener(v -> action.onActionClick(PluginManagerActivity.this));
+                if (actions.size() == 1) {
+                    String actionId = actions.get(0);
+                    PluginAction action = PluginManager.getInstance().getRegisteredActions().get(actionId);
+                    if (action != null) {
+                        btnAction.setText(action.getTitle());
+                        btnAction.setVisibility(View.VISIBLE);
+                        btnAction.setOnClickListener(v -> action.onActionClick(PluginManagerActivity.this));
+                    } else {
+                        btnAction.setVisibility(View.GONE);
+                    }
                 } else {
-                    btnAction.setVisibility(View.GONE);
+                    btnAction.setText(R.string.action_settings);
+                    btnAction.setVisibility(View.VISIBLE);
+                    btnAction.setOnClickListener(v -> {
+                        List<PluginAction> actionObjs = new ArrayList<>();
+                        List<String> titles = new ArrayList<>();
+                        for (String aid : actions) {
+                            PluginAction act = PluginManager.getInstance().getRegisteredActions().get(aid);
+                            if (act != null) {
+                                actionObjs.add(act);
+                                titles.add(act.getTitle());
+                            }
+                        }
+                        if (!actionObjs.isEmpty()) {
+                            new MaterialAlertDialogBuilder(PluginManagerActivity.this)
+                                    .setTitle(info.getName())
+                                    .setItems(titles.toArray(new String[0]), (d, which) ->
+                                            actionObjs.get(which).onActionClick(PluginManagerActivity.this))
+                                    .show();
+                        }
+                    });
                 }
             } else {
                 btnAction.setVisibility(View.GONE);
+            }
+
+            if (btnDetails != null) {
+                btnDetails.setOnClickListener(v -> showPluginDetailsDialog(container));
             }
 
             btnDelete.setOnClickListener(v -> {
@@ -312,5 +365,33 @@ public class PluginManagerActivity extends AppCompatActivity implements PluginMa
 
             return convertView;
         }
+    }
+
+    private void showPluginDetailsDialog(PluginContainer container) {
+        PluginInfo info = container.getInfo();
+        StringBuilder sb = new StringBuilder();
+        sb.append("ID: ").append(info.getId()).append("\n");
+        sb.append("Версия: v").append(info.getVersion()).append("\n");
+        if (info.getAuthor() != null && !info.getAuthor().isEmpty()) {
+            sb.append("Автор: ").append(info.getAuthor()).append("\n");
+        }
+        if (container.getSourceFile() != null) {
+            sb.append("Путь: ").append(container.getSourceFile().getAbsolutePath()).append("\n");
+        }
+        if (!container.getRegisteredCommands().isEmpty()) {
+            sb.append("Команды: /").append(String.join(", /", container.getRegisteredCommands())).append("\n");
+        }
+        if (info.getDescription() != null && !info.getDescription().isEmpty()) {
+            sb.append("\n").append(info.getDescription()).append("\n");
+        }
+        if (container.getLastError() != null) {
+            sb.append("\nОшибка: ").append(container.getLastError());
+        }
+
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(info.getName())
+                .setMessage(sb.toString().trim())
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 }

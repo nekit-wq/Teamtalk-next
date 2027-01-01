@@ -1,13 +1,13 @@
 # Тестовые плагины и примеры / Sample Plugins and Tests
 
-[English](#english) | [Русский](#russian)
+[Русский](#russian) · [English](#english) · [API](../doc/README.md) · [Android](../client/README.md)
 
 ---
 
 <a name="russian"></a>
 ## Русский
 
-Данная директория содержит примеры и тестовые плагины для системы плагинов **TeamTalk Next (v5.28.6)**.
+Данная директория содержит примеры и тестовые плагины для системы плагинов **TeamTalk Next**.
 
 ### Структура директории
 
@@ -48,7 +48,7 @@ adb push output/EchoBotPlugin.jar /sdcard/Android/data/org.nekit.ttproplus/files
 <a name="english"></a>
 ## English
 
-This directory contains reference implementations and test plugins for the **TeamTalk Next (v5.28.6)** Plugin Architecture.
+This directory contains reference implementations and test plugins for the **TeamTalk Next** Plugin Architecture.
 
 ### Directory Structure
 

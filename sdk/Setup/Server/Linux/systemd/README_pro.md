@@ -1,4 +1,8 @@
-# TeamTalk 5 Professional systemd service for Debian 9
+# TeamTalk Professional on Debian 9 with systemd
+
+[SDK guide](../../../../README.md) · [License](../../../../LICENSE.txt)
+
+Use this procedure for the Professional server on hosts managed by systemd. Check the service executable and configuration path before enabling startup.
 
 Here's the instruction for installing the TeamTalk 5 Pro daemon on
 Debian 9.

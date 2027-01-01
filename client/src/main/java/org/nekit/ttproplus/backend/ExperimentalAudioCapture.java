@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.backend;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -9,6 +11,7 @@ import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioPlaybackCaptureConfiguration;
 import android.media.AudioRecord;
+import android.media.MediaRecorder;
 import android.media.AudioRecordingConfiguration;
 import android.media.MicrophoneInfo;
 import android.media.audiofx.AcousticEchoCanceler;
@@ -23,7 +26,6 @@ import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 import androidx.annotation.RequiresApi;
-import androidx.preference.PreferenceManager;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.Pair;
@@ -40,6 +42,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import org.nekit.ttproplus.data.MicrophoneInputHelper;
 import org.nekit.ttproplus.data.Preferences;
+import org.nekit.ttproplus.data.MicrophoneRoute;
 import org.nekit.ttproplus.data.ScreenShareAudioHelper;
 
 public final class ExperimentalAudioCapture {
@@ -53,7 +56,7 @@ public final class ExperimentalAudioCapture {
 
     private TeamTalkService service;
     private AudioRecord audioRecord;
-    private CaptureSession captureSession;
+    private volatile CaptureSession captureSession;
     private Thread captureThread;
     private Config activeConfig;
 
@@ -83,6 +86,9 @@ public final class ExperimentalAudioCapture {
                         }
                         CaptureSession newSession = openSessionForConfig(config);
                         if (newSession != null) {
+                            newSession.voxEnabled = config.voxEnabled;
+                            newSession.voxLevel = config.voxLevel;
+                            newSession.voxStopDelayMs = config.voxStopDelayMs;
                             captureSession = newSession;
                             audioRecord = newSession.audioRecord;
                             running = true;
@@ -99,11 +105,17 @@ public final class ExperimentalAudioCapture {
                             Thread th = new Thread(new Runnable() {
                                 @Override
                                 public void run() {
-                                    runCaptureLoop(captureSession);
+                                    runCaptureLoop(newSession);
                                 }
                             }, "TT-ExperimentalCapture");
                             captureThread = th;
                             th.start();
+                        } else if (service != null) {
+                            mainHandler.post(() -> {
+                                if (!running && activeConfig == config && service != null) {
+                                    service.microphoneUnavailable();
+                                }
+                            });
                         }
                     }
                 }
@@ -121,7 +133,7 @@ public final class ExperimentalAudioCapture {
         public final int captureMode;
         public final String preferredInputDeviceId;
         public final int streamId;
-        public final float gainMultiplier;
+        public float gainMultiplier;
         public boolean voxEnabled;
         public int voxLevel;
         public int voxStopDelayMs;
@@ -160,16 +172,10 @@ public final class ExperimentalAudioCapture {
             }
         }
 
-        public void enable() {
-            setEffectEnabled(agc, true);
-            setEffectEnabled(ns, true);
-            setEffectEnabled(aec, true);
-        }
-
-        public void disable() {
-            setEffectEnabled(agc, false);
-            setEffectEnabled(ns, false);
-            setEffectEnabled(aec, false);
+        void configure(boolean voiceEffects, boolean automaticGain) {
+            setEffectEnabled(agc, automaticGain);
+            setEffectEnabled(ns, voiceEffects);
+            setEffectEnabled(aec, voiceEffects);
         }
 
         public void release() {
@@ -186,7 +192,7 @@ public final class ExperimentalAudioCapture {
         final int channels;
         final int frameSamples;
         final int streamId;
-        final float gainMultiplier;
+        volatile float gainMultiplier;
         final int audioSource;
         final PlatformPreprocessors preprocessors;
         AudioManager.AudioRecordingCallback recordingCallback;
@@ -211,13 +217,10 @@ public final class ExperimentalAudioCapture {
             this.preprocessors = preprocessors;
         }
 
-        public void applyPreprocessorsConfig(boolean enable) {
+        void applyPreprocessorsConfig(boolean automaticGain) {
             if (preprocessors != null) {
-                if (enable && this.channels == 1) {
-                    preprocessors.enable();
-                } else {
-                    preprocessors.disable();
-                }
+                boolean voiceEffects = voxEnabled || audioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION;
+                preprocessors.configure(channels == 1 && voiceEffects, channels == 1 && automaticGain);
             }
         }
 
@@ -323,10 +326,29 @@ public final class ExperimentalAudioCapture {
         this.voiceActivationListener = listener;
     }
 
+    private void configureEffects(CaptureSession session) {
+        SharedPreferences prefs = ProfileStore.settings(this.context);
+        boolean automaticGain = prefs.getBoolean(Preferences.PREF_EQ_MIC_HW_EFFECTS, false)
+                && prefs.getInt(Preferences.PREF_EQ_DSP_ENGINE, 0) == 2
+                && prefs.getBoolean(Preferences.PREF_EQ_MIC_AGC, false);
+        session.applyPreprocessorsConfig(automaticGain);
+    }
+
+    public void updateMicrophoneGain(float gain, boolean automaticGain) {
+        synchronized (this.lock) {
+            if (activeConfig != null) activeConfig.gainMultiplier = gain;
+            if (captureSession != null) {
+                captureSession.gainMultiplier = gain;
+                captureSession.applyPreprocessorsConfig(automaticGain);
+            }
+        }
+    }
+
     public void setVoiceActivationEnabled(boolean enabled) {
         synchronized (this.lock) {
             if (this.captureSession != null) {
                 this.captureSession.voxEnabled = enabled;
+                configureEffects(this.captureSession);
             }
         }
     }
@@ -356,7 +378,7 @@ public final class ExperimentalAudioCapture {
 
     private void syncMicEnhancementFromPreferences() {
         try {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this.context);
+            SharedPreferences prefs = ProfileStore.settings(this.context);
             boolean micEnhance = prefs.getBoolean("mic_enhancements_checkbox", false);
             setMicEnhancementEnabled(micEnhance);
         } catch (Throwable ignored) {
@@ -374,9 +396,8 @@ public final class ExperimentalAudioCapture {
                     this.captureSession.voxEnabled = config.voxEnabled;
                     this.captureSession.voxLevel = config.voxLevel;
                     this.captureSession.voxStopDelayMs = config.voxStopDelayMs;
-                    if (config.voxEnabled || this.captureSession.audioSource == 7) {
-                        this.captureSession.applyPreprocessorsConfig(true);
-                    }
+                    this.captureSession.gainMultiplier = config.gainMultiplier;
+                    configureEffects(this.captureSession);
                 }
                 return true;
             }
@@ -405,10 +426,11 @@ public final class ExperimentalAudioCapture {
             VoiceChanger.resetState();
             MicEnhancement.resetState();
             MicrophoneEqualizer.resetState();
+            final CaptureSession localSession = session;
             Thread th = new Thread(new Runnable() {
                 @Override
                 public void run() {
-                    runCaptureLoop(captureSession);
+                    runCaptureLoop(localSession);
                 }
             }, "TT-ExperimentalCapture");
             this.captureThread = th;
@@ -511,10 +533,10 @@ public final class ExperimentalAudioCapture {
         }
     }
 
-    private void insertBlockToClients(AudioBlock audioBlock) {
+    private void insertBlockToClients(CaptureSession session, AudioBlock audioBlock) {
         for (TeamTalkBase client : this.ttclients) {
             int retries = 0;
-            while (this.running && client != null && !client.insertAudioBlock(audioBlock)) {
+            while (isCurrentSession(session) && client != null && !client.insertAudioBlock(audioBlock)) {
                 retries++;
                 if (retries >= 3) {
                     break;
@@ -547,7 +569,7 @@ public final class ExperimentalAudioCapture {
     }
 
     private void applyGain(byte[] buf, float gain) {
-        if (buf == null || buf.length < 2 || Math.abs(gain - 1.0f) < 0.01f) {
+        if (buf == null || buf.length < 2 || gain == 1.0f) {
             return;
         }
         for (int i = 0; i + 1 < buf.length; i += 2) {
@@ -559,13 +581,14 @@ public final class ExperimentalAudioCapture {
     }
 
     private int getEffectiveScreenShareAudioMode(CaptureSession session) {
-        if (this.service == null || !this.service.isScreenSharingActive() || session == null || session.internalAudioRecord == null) {
+        if (this.service == null || !this.service.isScreenSharingActive() || session == null) {
             return ScreenShareAudioHelper.MODE_BOTH;
         }
         return this.screenShareAudioMode;
     }
 
     private void mixInternalAudio(CaptureSession session, byte[] micBuf, byte[] internalBuf, int length, float internalGain, int mode) {
+        if (mode == ScreenShareAudioHelper.MODE_SCREEN_ONLY) Arrays.fill(micBuf, 0, length, (byte) 0);
         if (session.internalAudioRecord == null || !this.running) {
             return;
         }
@@ -599,7 +622,14 @@ public final class ExperimentalAudioCapture {
         }
     }
 
+    private boolean isCurrentSession(CaptureSession session) {
+        return this.running && this.captureSession == session;
+    }
+
     private void runCaptureLoop(CaptureSession session) {
+        if (!isCurrentSession(session)) {
+            return;
+        }
         try {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         } catch (Throwable t) {
@@ -613,7 +643,7 @@ public final class ExperimentalAudioCapture {
 
         float internalGain = 0.3f;
         try {
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this.context);
+            SharedPreferences prefs = ProfileStore.settings(this.context);
             int gainInt = prefs.getInt("internal_audio_gain_seekbar", 30);
             float norm = gainInt / 100.0f;
             internalGain = norm * norm;
@@ -626,9 +656,12 @@ public final class ExperimentalAudioCapture {
         int sampleIndex = 0;
         boolean transmitting = false;
         long lastVoiceActivityTime = SystemClock.uptimeMillis();
+        final Config route = activeConfig;
+        final String pinned = route != null && !allowFallback() && TextUtils.isDigitsOnly(route.preferredInputDeviceId)
+                ? route.preferredInputDeviceId : null;
         long silenceStartTime = 0;
 
-        while (this.running) {
+        while (isCurrentSession(session)) {
             if (session.silencedByPolicy) {
                 if (transmitting) {
                     transmitting = false;
@@ -642,8 +675,9 @@ public final class ExperimentalAudioCapture {
 
             int bytesRead = 0;
             int micReadAttempts = 0;
-            while (this.running && bytesRead < frameBytes) {
+            while (isCurrentSession(session) && bytesRead < frameBytes) {
                 int read = session.audioRecord.read(micBuffer, bytesRead, frameBytes - bytesRead);
+                if (!isCurrentSession(session)) return;
                 if (read > 0) {
                     bytesRead += read;
                     this.lastCaptureActivityUptimeMs = SystemClock.uptimeMillis();
@@ -672,8 +706,17 @@ public final class ExperimentalAudioCapture {
                 }
             }
 
-            if (!this.running) break;
+            if (!isCurrentSession(session)) break;
 
+            if (pinned != null && Build.VERSION.SDK_INT >= 23) {
+                AudioDeviceInfo actual = session.audioRecord.getRoutedDevice();
+                if (!MicrophoneRoute.matchesInput(pinned, actual == null ? -1 : actual.getId())) {
+                    mainHandler.post(() -> {
+                        if (isCurrentSession(session) && service != null) service.microphoneUnavailable();
+                    });
+                    return;
+                }
+            }
             long now = SystemClock.uptimeMillis();
             int screenMode = getEffectiveScreenShareAudioMode(session);
             boolean isStreamingOrSharing = (this.service != null && (this.service.isScreenSharingActive() || this.service.isStreamingMedia()));
@@ -704,7 +747,7 @@ public final class ExperimentalAudioCapture {
                                 block.nSamples = session.frameSamples;
                                 block.uSampleIndex = sampleIndex;
                                 block.lpRawAudio = preBuf;
-                                insertBlockToClients(block);
+                                insertBlockToClients(session, block);
                                 sampleIndex += session.frameSamples;
                             }
                             ringCount = 0;
@@ -742,12 +785,10 @@ public final class ExperimentalAudioCapture {
                 }
                 if (screenMode != ScreenShareAudioHelper.MODE_SCREEN_ONLY) {
                     MicrophoneEqualizer.process(micBuffer, 0, frameBytes, session.sampleRate, session.channels);
+                    VoiceChanger.process(micBuffer, 0, frameBytes, session.sampleRate, session.channels);
+                    applyGain(micBuffer, session.gainMultiplier);
                 }
                 mixInternalAudio(session, micBuffer, internalBuffer, frameBytes, internalGain, screenMode);
-                if (screenMode != ScreenShareAudioHelper.MODE_SCREEN_ONLY) {
-                    VoiceChanger.process(micBuffer, 0, frameBytes, session.sampleRate, session.channels);
-                }
-                applyGain(micBuffer, session.gainMultiplier);
 
                 block.nStreamID = session.streamId;
                 block.uStreamTypes = 1;
@@ -756,10 +797,15 @@ public final class ExperimentalAudioCapture {
                 block.nSamples = session.frameSamples;
                 block.uSampleIndex = sampleIndex;
                 block.lpRawAudio = micBuffer;
-                insertBlockToClients(block);
+                insertBlockToClients(session, block);
                 sampleIndex += session.frameSamples;
             }
         }
+    }
+
+    private boolean allowFallback() {
+        return ProfileStore.settings(context)
+                .getBoolean(Preferences.PREF_MIC_AUTO_FALLBACK, true);
     }
 
     private CaptureSession openSessionForConfig(Config config) {
@@ -767,6 +813,10 @@ public final class ExperimentalAudioCapture {
 
         boolean isCallMic = MicrophoneInputHelper.EXPERIMENTAL_INPUT_DEVICE_CALL.equals(config.preferredInputDeviceId);
 
+        if (!allowFallback() && !isCallMic && preferredDevice == null
+                && !MicrophoneInputHelper.EXPERIMENTAL_INPUT_DEVICE_DEFAULT.equals(config.preferredInputDeviceId)) {
+            return null;
+        }
         // Call microphone (AudioSource.VOICE_COMMUNICATION) is telephony voice processing and strictly mono.
         // Also skip stereo pass if explicitly forced to MONO.
         if (isCallMic || config.captureMode == MicrophoneInputHelper.CAPTURE_MODE_MONO) {
@@ -808,7 +858,7 @@ public final class ExperimentalAudioCapture {
         int channelMask = stereo ? AudioFormat.CHANNEL_IN_STEREO : AudioFormat.CHANNEL_IN_MONO;
         if (isCallMic) {
             // Explicit call microphone requested by user - VOICE_COMMUNICATION is strictly mono
-            sources = stereo ? new int[]{1, 6, 0, 9, 5} : new int[]{7, 1, 6, 0};
+            sources = allowFallback() ? new int[]{7, 1, 6, 0} : new int[]{7};
         } else if (stereo) {
             // Prioritize stereo-capable recording sources
             sources = new int[]{5, 9, 6, 1, 0}; // CAMCORDER, UNPROCESSED, VOICE_RECOGNITION, MIC, DEFAULT
@@ -884,7 +934,10 @@ public final class ExperimentalAudioCapture {
         }
 
         if (preferredDevice != null && Build.VERSION.SDK_INT >= 23) {
-            micRecord.setPreferredDevice(preferredDevice);
+            if (!micRecord.setPreferredDevice(preferredDevice) && !allowFallback()) {
+                micRecord.release();
+                return null;
+            }
         }
 
         AudioRecord internalRecord = null;
@@ -936,7 +989,7 @@ public final class ExperimentalAudioCapture {
     private boolean startCaptureSession(final CaptureSession session) {
         try {
             session.audioRecord.startRecording();
-            session.applyPreprocessorsConfig(session.voxEnabled || session.audioSource == 7);
+            configureEffects(session);
             if (session.internalAudioRecord != null) {
                 try {
                     session.internalAudioRecord.startRecording();

@@ -1,10 +1,5 @@
-# TeamTalk 5 dependencies for Android
+# Java-интерфейс TeamTalk
 
-Copy the following files from the TeamTalk 5 SDK to this folder:
+[Клиент](../README.md) подключает TeamTalk5.jar из этой папки через Gradle. Классы пакета dk.bearware вызывают методы нативной библиотеки для выбранной архитектуры.
 
-* TeamTalk5.jar
-  * Located in `Library/TeamTalkJNI/libs` of the TeamTalk 5 SDK
-* TeamTalk5Test.jar (optional, for unit-tests)
-  * Located in `Library/TeamTalkJNI/libs` of the TeamTalk 5 SDK
-* TeamTalk5SrvTest.jar (optional, for unit-tests)
-  * Located in `Library/TeamTalkJNI/libs` of the TeamTalk 5 Professional SDK
+При обновлении [SDK](../../sdk/README.md) используйте JAR и SO из одной ревизии. Проверьте Java-сигнатуру микрофонного эквалайзера командой `javap -classpath TeamTalk5.jar dk.bearware.TeamTalkBase`. В выводе ожидается `boolean setMicrophoneEqualizer(float[])`.

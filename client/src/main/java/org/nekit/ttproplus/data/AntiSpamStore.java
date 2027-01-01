@@ -3,7 +3,6 @@ package org.nekit.ttproplus.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import androidx.preference.PreferenceManager;
 
 import java.util.Collections;
 import java.util.Iterator;
@@ -29,7 +28,7 @@ public final class AntiSpamStore {
     }
 
     public static Set<String> getNicks(Context context, String key) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         Set<String> stored = prefs.getStringSet(key, Collections.<String>emptySet());
         return new LinkedHashSet<>(stored);
     }
@@ -44,7 +43,7 @@ public final class AntiSpamStore {
         if (display.isEmpty()) {
             return false;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         Set<String> current = new LinkedHashSet<>(prefs.getStringSet(key, Collections.<String>emptySet()));
         String normalized = normalizeNick(display);
         for (String existing : current) {
@@ -61,7 +60,7 @@ public final class AntiSpamStore {
         if (nick == null) {
             return;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         Set<String> current = new LinkedHashSet<>(prefs.getStringSet(key, Collections.<String>emptySet()));
         String normalized = normalizeNick(nick);
         Iterator<String> iterator = current.iterator();

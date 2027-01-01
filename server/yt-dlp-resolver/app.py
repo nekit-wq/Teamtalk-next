@@ -1,3 +1,4 @@
+import hmac
 import os
 import time
 import logging
@@ -13,6 +14,8 @@ app = Flask(__name__)
 logging.basicConfig(level=logging.INFO)
 TOKEN = os.environ.get("YT_DLP_RESOLVER_TOKEN", "").strip()
 MAX_URL_LENGTH = 2048
+MAX_STREAMS = 1024
+STREAM_TTL_SECONDS = 3600
 STREAMS = {}
 STREAM_LOCK = threading.Lock()
 
@@ -20,7 +23,9 @@ STREAM_LOCK = threading.Lock()
 def authorized():
     if not TOKEN:
         return True
-    return request.headers.get("Authorization", "") == f"Bearer {TOKEN}"
+    return hmac.compare_digest(
+        request.headers.get("Authorization", "").encode(), f"Bearer {TOKEN}".encode()
+    )
 
 
 def valid_url(value):
@@ -62,11 +67,16 @@ def resolve():
         stream_url = info.get("url")
         if not stream_url:
             return jsonify(error="yt-dlp returned no playable URL"), 502
-        expires = int(info.get("expiry") or (time.time() + 3600))
+        now = time.time()
+        expires = min(int(info.get("expiry") or now + STREAM_TTL_SECONDS), int(now + STREAM_TTL_SECONDS))
         app.logger.info("Resolved source=%s title=%r url_length=%d expires=%d", source, info.get("title", ""), len(stream_url), expires)
         stream_id = uuid.uuid4().hex
         with STREAM_LOCK:
-            STREAMS[stream_id] = {"url": stream_url, "created": time.time()}
+            for expired_id in [key for key, item in STREAMS.items() if item["expires"] <= now]:
+                del STREAMS[expired_id]
+            if len(STREAMS) >= MAX_STREAMS:
+                return jsonify(error="too many pending streams"), 503
+            STREAMS[stream_id] = {"url": stream_url, "expires": expires}
         return jsonify(url=f"{request.scheme}://{request.host}/stream/{stream_id}", title=info.get("title", ""), expires=expires)
     except Exception as exc:
         app.logger.exception("yt-dlp resolution failed for %s: %s", source, exc)
@@ -79,14 +89,14 @@ def stream(stream_id):
         return jsonify(error="unauthorized"), 401
     with STREAM_LOCK:
         item = STREAMS.get(stream_id)
-    if not item or time.time() - item["created"] > 3600:
+    if not item or time.time() >= item["expires"]:
         return jsonify(error="stream expired"), 404
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-i", item["url"],
         "-vn", "-ac", "2", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", "-flush_packets", "1", "pipe:1",
     ]
     try:
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError:
         return jsonify(error="ffmpeg is not installed"), 503
 
@@ -100,6 +110,7 @@ def stream(stream_id):
         finally:
             process.kill()
             process.wait()
+            process.stdout.close()
             with STREAM_LOCK:
                 STREAMS.pop(stream_id, None)
 

@@ -1,8 +1,6 @@
-# TeamTalk Next Plugin System Documentation (EN)
+# Java and Kotlin plugins for TeamTalk Next
 
-The **TeamTalk Next Plugin System** allows third-party developers to create dynamically loaded modules in Java or Kotlin to extend the mobile client without modifying the application's base source code.
-
----
+[Language index](../README.md) · [Samples](../../tests/README.md) · [Your first plugin](02_quickstart.md)
 
 ## 📚 Documentation Sections
 

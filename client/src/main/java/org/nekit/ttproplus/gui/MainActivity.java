@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.app.Activity;
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -43,7 +45,6 @@ import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.Vibrator;
-import androidx.preference.PreferenceManager;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -144,6 +145,7 @@ import org.nekit.ttproplus.backend.OnVoiceTransmissionToggleListener;
 import org.nekit.ttproplus.backend.TeamTalkConnection;
 import org.nekit.ttproplus.backend.TeamTalkConnectionListener;
 import org.nekit.ttproplus.backend.TeamTalkService;
+import org.nekit.ttproplus.backend.ServerHandoff;
 import org.nekit.ttproplus.data.FileListAdapter;
 import org.nekit.ttproplus.data.MediaAdapter;
 import org.nekit.ttproplus.data.MyTextMessage;
@@ -206,6 +208,91 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     CountDownTimer stats_timer = null;
     SparseArray<CmdComplete> activecmds = new SparseArray<>();
     TTSWrapper ttsWrapper = null;
+    private boolean keepServer;
+    private ServerHandoff nextServer;
+    private boolean switcherVisible;
+    private final Runnable renderServers = () -> {
+        if (switcherVisible && !isFinishing() && getService() != null)
+            ServerSwitcher.render(this, getService(), true, this::quickSwitch);
+    };
+
+    private void quickSwitch(String id, boolean connected) {
+        if (isFinishing() || keepServer || switchingLive) return;
+        TeamTalkService service = getService();
+        if (service == null || !service.canPark()
+                || (filesAdapter != null && filesAdapter.getActiveTransfersCount() > 0)) {
+            Toast.makeText(this, R.string.multi_busy, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (connected && service.backgroundLabel(id) == null) {
+            Toast.makeText(this, R.string.multi_lost, Toast.LENGTH_SHORT).show();
+            renderServers.run();
+            return;
+        }
+        if (connected) {
+            switchLiveServer(service, id);
+            return;
+        }
+        nextServer = new ServerHandoff(id, false);
+        leaveInBackground(service);
+    }
+
+    private boolean switchingLive;
+
+    private void switchLiveServer(TeamTalkService service, String target) {
+        if (switchingLive) return;
+        ProfileStore profiles = new ProfileStore(this);
+        String previous = profiles.current();
+        if (previous.equals(target) || !profiles.names().containsKey(target)) return;
+        switchingLive = true;
+        stopCamera();
+        service.disablePhoneCallReaction();
+        service.unwatchBluetoothHeadset();
+        service.switches.remove(renderServers);
+        closeTeamTalkService(service);
+        if (!service.parkServer()) {
+            switchingLive = false;
+            initializeTeamTalkService(service);
+            service.switches.observe(renderServers);
+            Toast.makeText(this, R.string.multi_lost, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (ttsWrapper != null) ttsWrapper.clearSpeech();
+        unbindService(mConnection);
+        mConnection.setBound(false);
+        mConnection = new TeamTalkConnection(this);
+        String restored = profiles.switchLive(target, new ProfileStore.LiveSession() {
+            private android.content.SharedPreferences before = ProfileStore.settings(MainActivity.this);
+            @Override public boolean restore(String id) {
+                service.reloadProfile(before);
+                before = ProfileStore.settings(MainActivity.this);
+                return service.restoreServer(id);
+            }
+        });
+        if (!target.equals(restored)) Toast.makeText(this, R.string.multi_lost, Toast.LENGTH_SHORT).show();
+        if (restored == null) {
+            finish();
+            return;
+        }
+        getIntent().putExtra(ServerEntry.KEY_SERVERNAME, service.getServerEntry().servername);
+        // Recreate only this screen so the new theme, adapters and TTS use the target profile.
+        recreate();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (switchingLive) {
+            state.clear();
+            state.putBoolean("newLiveSession", true);
+        }
+    }
+
+    private void leaveInBackground(TeamTalkService service) {
+        keepServer = true;
+        service.enableVoiceActivation(false);
+        service.enableVoiceTransmission(false);
+        finish();
+    }
     private ProgressBar cachedMicBar = null;
     private long lastDockedPanelsUpdate = 0L;
     private final Handler micActivityHandler = new Handler(Looper.getMainLooper());
@@ -324,7 +411,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         this.ctx = getApplicationContext();
         this.prefs = new PrefsHelper(this.ctx);
         this.appliedTheme = (String) this.prefs.get(ThemeHelper.THEME_PREF_KEY, "dark");
-        this.appliedAccent = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
+        this.appliedAccent = ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
         this.accessibilityAssistant = new AccessibilityAssistant(this);
         this.channelsAdapter = new ChannelListAdapter(this);
         this.filesAdapter = new FileListAdapter(this, this, this.accessibilityAssistant);
@@ -332,11 +419,13 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         this.mediaAdapter = new MediaAdapter(this);
         this.mConnection = new TeamTalkConnection(this);
         this.ttsWrapper = new TTSWrapper(this, (String) this.prefs.get("pref_speech_engine", TTSWrapper.defaultEngineName));
+        this.ttsWrapper.activate();
 
         this.mSensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (this.mSensorManager != null) {
             this.mSensor = this.mSensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY);
         }
+        if (savedInstanceState != null && savedInstanceState.getBoolean("newLiveSession")) savedInstanceState = null;
         this.restarting = savedInstanceState != null;
         this.audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         this.notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -351,6 +440,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_main);
+        mediaAdapter.attachPlayer(this);
         EdgeToEdgeHelper.enableEdgeToEdge(this);
         String serverName = getIntent().getStringExtra(ServerEntry.KEY_SERVERNAME);
         if (serverName != null && !serverName.isEmpty()) {
@@ -397,8 +487,12 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             }
         }
 
+        View expand = findViewById(R.id.voice_expand);
+        expand.setOnClickListener(v -> showVoicePanel());
+        installVoiceSwipe(expand);
         View netStatsContainer = findViewById(R.id.network_stats_container);
         if (netStatsContainer != null) {
+            installVoiceSwipe(netStatsContainer);
             netStatsContainer.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, NetworkMonitorActivity.class);
                 startActivity(intent);
@@ -520,10 +614,13 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             voiceChangerItem.setEnabled(true).setVisible(true);
         }
 
+        menu.findItem(R.id.action_camera).setVisible(isLeaveable)
+                .setEnabled(getService() != null && !getService().isScreenSharingActive());
+        menu.findItem(R.id.action_camera_stop).setVisible(cameraBroadcast != null);
         MenuItem shareScreenItem = menu.findItem(R.id.action_share_screen);
         if (shareScreenItem != null) {
             boolean sharing = getService() != null && getService().isScreenSharingActive();
-            shareScreenItem.setEnabled(isLeaveable).setVisible(isLeaveable);
+            shareScreenItem.setEnabled(isLeaveable && cameraBroadcast == null).setVisible(isLeaveable);
             shareScreenItem.setTitle(sharing ? R.string.text_screenshare_stop : R.string.text_screenshare_start);
         }
 
@@ -541,6 +638,22 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         File recordedFile;
         MaterialAlertDialogBuilder alert = new MaterialAlertDialogBuilder(this);
         int itemId = item.getItemId();
+        if (itemId == R.id.action_park) {
+            if (getService() == null || !getService().canPark()
+                    || (filesAdapter != null && filesAdapter.getActiveTransfersCount() > 0)) {
+                Toast.makeText(this, R.string.multi_busy, Toast.LENGTH_LONG).show();
+                return true;
+            }
+            leaveInBackground(getService());
+            return true;
+        }
+        if (itemId == R.id.action_camera) {
+            chooseCamera();
+            return true;
+        } else if (itemId == R.id.action_camera_stop) {
+            stopCamera();
+            return true;
+        }
         if (itemId == R.id.action_voice_changer) {
             showVoiceChangerDialog();
             return true;
@@ -551,8 +664,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             showScreenShareAudioModeDialog();
             return true;
         }
-        if (itemId == R.id.action_profile || itemId == R.id.action_statusnick) {
-            startActivity(new Intent(this, ProfileActivity.class));
+        if (itemId == R.id.action_statusnick) {
+            showChangeNicknameStatusDialog();
             return true;
         }
         if (itemId == R.id.action_pause) {
@@ -974,8 +1087,10 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     @Override
     protected void onStart() {
         super.onStart();
+        mediaAdapter.setVisible(true);
         if (this.ttsWrapper == null) {
             this.ttsWrapper = new TTSWrapper(this, (String) this.prefs.get("pref_speech_engine", TTSWrapper.defaultEngineName));
+            this.ttsWrapper.activate();
         }
         if (this.mConnection.isBound() && getService() != null && getService().getFloatingWindowManager() != null) {
             getService().getFloatingWindowManager().hideIfAppOpened();
@@ -1023,7 +1138,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             if (getService().isVoiceActivationEnabled()) {
                 micSeekBar.setProgress(getClient().getVoiceActivationLevel());
             } else {
-                micSeekBar.setProgress(Utils.refVolumeToPercent(getClient().getSoundInputGainLevel()));
+                micSeekBar.setProgress(Utils.refGainToPercent(getClient().getSoundInputGainLevel()));
             }
         }
         TextView volLevel = (TextView) findViewById(R.id.vollevel_text);
@@ -1036,13 +1151,16 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     @Override
     protected void onResume() {
         super.onResume();
+        switcherVisible = true;
+        if (getService() != null) getService().switches.observe(renderServers);
+        launchingActivity = false;
         String currentTheme = (String) this.prefs.get(ThemeHelper.THEME_PREF_KEY, "dark");
         if (this.appliedTheme != null && !this.appliedTheme.equals(currentTheme)) {
             this.appliedTheme = currentTheme;
             recreate();
             return;
         }
-        String currentAccent = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
+        String currentAccent = ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
         if (this.appliedAccent != null && !this.appliedAccent.equals(currentAccent)) {
             this.appliedAccent = currentAccent;
             recreate();
@@ -1125,6 +1243,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         getWindow().getDecorView().setKeepScreenOn(((Boolean) this.prefs.get("keep_screen_on_checkbox", false)).booleanValue());
         createStatusTimer();
         if (this.ttsWrapper != null) {
+            this.ttsWrapper.activate();
             this.ttsWrapper.useAnnouncements = (Boolean) this.prefs.get("pref_use_announcements", false);
             this.ttsWrapper.setAccessibilityStream(((Boolean) this.prefs.get("pref_a11y_volume", false)).booleanValue());
             this.ttsWrapper.switchEngine((String) this.prefs.get("pref_speech_engine", TTSWrapper.defaultEngineName));
@@ -1200,8 +1319,36 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         }
     }
 
+    private boolean launchingActivity;
+
+    @Override
+    public void startActivityForResult(Intent intent, int requestCode, Bundle options) {
+        launchingActivity = true;
+        try {
+            super.startActivityForResult(intent, requestCode, options);
+        } catch (RuntimeException error) {
+            launchingActivity = false;
+            throw error;
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (mediaAdapter != null && !launchingActivity && !isFinishing())
+            mediaAdapter.enterPictureInPicture();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean enabled, android.content.res.Configuration config) {
+        super.onPictureInPictureModeChanged(enabled, config);
+        if (mediaAdapter != null) mediaAdapter.onPipChanged(enabled);
+    }
+
     @Override
     protected void onPause() {
+        switcherVisible = false;
+        if (getService() != null) getService().switches.remove(renderServers);
         super.onPause();
         this.micActivityHandler.removeCallbacks(this.micActivityRunnable);
         if (this.stats_timer != null) {
@@ -1212,6 +1359,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onBackPressed() {
+        if (mediaAdapter.collapsePlayer()) return;
         int currentPage = this.mViewPager != null ? this.mViewPager.getCurrentItem() : 0;
         if (currentPage != 0) {
             this.mViewPager.setCurrentItem(0);
@@ -1244,6 +1392,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     @Override
     protected void onStop() {
         super.onStop();
+        stopCamera();
+        mediaAdapter.setVisible(false);
         if (isFinishing()) {
             if (this.audioIcons != null) {
                 this.audioIcons.release();
@@ -1262,8 +1412,10 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 if (service != null) {
                     service.disablePhoneCallReaction();
                     service.unwatchBluetoothHeadset();
-                    service.resetState();
                     onServiceDisconnected(service);
+                    boolean parked = keepServer && service.parkServer();
+                    if (!parked) service.resetState();
+                    service.switches.ready(parked ? nextServer : null);
                 }
                 try {
                     unbindService(this.mConnection);
@@ -1271,7 +1423,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 }
                 this.mConnection.setBound(false);
             }
-            if (this.notificationManager != null) {
+            if (this.notificationManager != null && (TeamTalkService.getInstance() == null
+                    || !TeamTalkService.getInstance().hasBackgroundServers())) {
                 this.notificationManager.cancelAll();
             }
             if (this.mViewPager != null && this.mSectionsPagerAdapter != null) {
@@ -1282,6 +1435,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     protected void onDestroy() {
+        stopCamera();
+        mediaAdapter.dispose();
         if (this.isProximitySensorRegistered && this.mSensorManager != null) {
             this.mSensorManager.unregisterListener(this);
             this.isProximitySensorRegistered = false;
@@ -1341,6 +1496,13 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             return;
         }
         if (requestCode == REQUEST_MEDIA_PROJECTION) {
+            int channel = screenRequestChannel;
+            screenRequestChannel = 0;
+            if (resultCode == RESULT_OK && (channel <= 0 || getClient() == null ||
+                    getClient().getMyChannelID() != channel || cameraBroadcast != null)) {
+                Toast.makeText(this, R.string.text_screenshare_failed, Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (resultCode == RESULT_OK && data != null && getService() != null) {
                 if (Build.VERSION.SDK_INT >= 21) {
                     try {
@@ -1348,7 +1510,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                         MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
                         MediaProjection mp = mpm != null ? mpm.getMediaProjection(resultCode, data) : null;
                         if (mp != null) {
-                            getService().startScreenShare(mp);
+                            getService().startScreenShare(mp, screenAsVideo);
                             Toast.makeText(this, R.string.text_screenshare_started, Toast.LENGTH_SHORT).show();
                             invalidateOptionsMenu();
                             return;
@@ -1378,25 +1540,181 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     private static final int REQUEST_MEDIA_PROJECTION = 2002;
 
+    private CameraBroadcast cameraBroadcast;
+    private static final int CAMERA_PERMISSION = 7201;
+    private int requestedFacing;
+    private int requestedChannel;
+
+    private void chooseCamera() {
+        if (getClient() == null) return;
+        int channel = getClient().getMyChannelID();
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.camera_hint)
+                .setItems(new String[]{getString(R.string.camera_front), getString(R.string.camera_back)},
+                        (dialog, index) -> {
+                            requestedChannel = channel;
+                            requestedFacing = index == 0 ? android.hardware.Camera.CameraInfo.CAMERA_FACING_FRONT
+                                    : android.hardware.Camera.CameraInfo.CAMERA_FACING_BACK;
+                            if (androidx.core.content.ContextCompat.checkSelfPermission(this,
+                                    android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                androidx.core.app.ActivityCompat.requestPermissions(this,
+                                        new String[]{android.Manifest.permission.CAMERA}, CAMERA_PERMISSION);
+                            } else startCamera();
+                        }).show();
+    }
+
+    private void startCamera() {
+        TeamTalkBase client = getClient();
+        UserAccount account = new UserAccount();
+        if (client == null || requestedChannel <= 0 || requestedChannel != client.getMyChannelID()
+                || getService().isScreenSharingActive() || !client.getMyUserAccount(account)
+                || (account.uUserRights & dk.bearware.UserRight.USERRIGHT_TRANSMIT_VIDEOCAPTURE) == 0) {
+            cameraFailed();
+            return;
+        }
+        if (cameraBroadcast == null) cameraBroadcast = new CameraBroadcast(client, this::cameraFailed, mediaAdapter::cameraPreview);
+        cameraBroadcast.select(requestedFacing, getWindowManager().getDefaultDisplay().getRotation() * 90,
+                ProfileStore.settings(this).getBoolean("stream_saver", false));
+        invalidateOptionsMenu();
+    }
+
+    private void cameraFailed() {
+        stopCamera();
+        Toast.makeText(this, R.string.camera_failed, Toast.LENGTH_LONG).show();
+    }
+
+    private void stopCamera() {
+        requestedChannel = 0;
+        if (cameraBroadcast != null) {
+            cameraBroadcast.stop();
+            mediaAdapter.endLocalCamera();
+            cameraBroadcast = null;
+            invalidateOptionsMenu();
+        }
+    }
+
     private void handleScreenShareAction() {
+        if (cameraBroadcast != null) return;
         if (getService() == null) return;
         if (getService().isScreenSharingActive()) {
             getService().stopScreenShare();
             Toast.makeText(this, R.string.text_screenshare_stopped, Toast.LENGTH_SHORT).show();
             invalidateOptionsMenu();
         } else {
-            getService().displayNotification(true);
-            if (Build.VERSION.SDK_INT >= 21) {
-                MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
-                if (mpm != null) {
-                    startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_MEDIA_PROJECTION);
-                }
-            }
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.screen_transport)
+                    .setItems(new String[]{getString(R.string.screen_live), getString(R.string.screen_desktop)},
+                            (dialog, index) -> requestScreenCapture(index == 0))
+                    .show();
         }
     }
 
+    private boolean screenAsVideo;
+    private int screenRequestChannel;
+
+    private void requestScreenCapture(boolean video) {
+        if (getService() == null || getClient() == null) return;
+        UserAccount account = new UserAccount();
+        int rights = dk.bearware.UserRight.USERRIGHT_TRANSMIT_DESKTOP;
+        if (video) rights |= dk.bearware.UserRight.USERRIGHT_TRANSMIT_VIDEOCAPTURE;
+        if (!getClient().getMyUserAccount(account) || (account.uUserRights & rights) != rights) {
+            Toast.makeText(this, R.string.screen_rights, Toast.LENGTH_LONG).show();
+            return;
+        }
+        screenRequestChannel = getClient().getMyChannelID();
+        if (screenRequestChannel <= 0) return;
+        screenAsVideo = video;
+        getService().displayNotification(true);
+        MediaProjectionManager mpm = (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (mpm != null) startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_MEDIA_PROJECTION);
+    }
+
+    private void installVoiceSwipe(View handle) {
+        final int threshold = android.view.ViewConfiguration.get(this).getScaledTouchSlop() * 2;
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float x, y;
+            private boolean opened;
+
+            @Override
+            public boolean onTouch(View view, android.view.MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        x = event.getX();
+                        y = event.getY();
+                        opened = false;
+                        break;
+                    case android.view.MotionEvent.ACTION_MOVE:
+                        float dy = y - event.getY();
+                        if (!opened && dy > threshold && dy > Math.abs(event.getX() - x)) {
+                            opened = true;
+                            view.cancelLongPress();
+                            view.setPressed(false);
+                            findViewById(R.id.voice_expand).performClick();
+                        }
+                        break;
+                }
+                return opened;
+            }
+        });
+    }
+
+    private void openAudioPreferences(Class<?> fragment, int title) {
+        startActivity(new Intent(this, PreferencesActivity.class)
+                .putExtra(android.preference.PreferenceActivity.EXTRA_SHOW_FRAGMENT, fragment.getName())
+                .putExtra(android.preference.PreferenceActivity.EXTRA_SHOW_FRAGMENT_TITLE, title)
+                .putExtra(android.preference.PreferenceActivity.EXTRA_NO_HEADERS, true));
+    }
+
+    private void showVoicePanel() {
+        com.google.android.material.bottomsheet.BottomSheetDialog sheet =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        android.widget.LinearLayout rows = new android.widget.LinearLayout(sheet.getContext());
+        rows.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int inset = Math.round(16 * getResources().getDisplayMetrics().density);
+        rows.setPadding(inset, inset, inset, inset);
+        TextView heading = new TextView(sheet.getContext());
+        heading.setText(R.string.voice_panel_title);
+        heading.setTextSize(20);
+        heading.setPaddingRelative(inset, 0, inset, inset);
+        androidx.core.view.ViewCompat.setAccessibilityHeading(heading, true);
+        rows.addView(heading);
+        addVoiceAction(sheet, rows, R.string.settings_cat_soundsystem, () ->
+                openAudioPreferences(PreferencesActivity.SoundSystemPreferenceFragment.class, R.string.settings_cat_soundsystem));
+        addVoiceAction(sheet, rows, R.string.title_equalizer, () ->
+                startActivity(new Intent(this, EqualizerActivity.class)));
+        addVoiceAction(sheet, rows, R.string.voice_changer_title, this::showVoiceChangerDialog);
+        addVoiceAction(sheet, rows, R.string.pref_title_screenshare_audio_mode, this::showScreenShareAudioModeDialog);
+        addVoiceAction(sheet, rows, R.string.settings_cat_recording, () ->
+                openAudioPreferences(PreferencesActivity.RecordingPreferenceFragment.class, R.string.settings_cat_recording));
+        addVoiceAction(sheet, rows, R.string.settings_cat_tts, () ->
+                openAudioPreferences(PreferencesActivity.TtsPreferenceFragment.class, R.string.settings_cat_tts));
+        addVoiceAction(sheet, rows, R.string.settings_cat_sound_events, () ->
+                openAudioPreferences(PreferencesActivity.SoundEventsPreferenceFragment.class, R.string.settings_cat_sound_events));
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(sheet.getContext());
+        scroll.addView(rows);
+        sheet.setContentView(scroll);
+        sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        sheet.show();
+    }
+
+    private void addVoiceAction(android.app.Dialog sheet, android.widget.LinearLayout rows,
+                                int label, Runnable action) {
+        com.google.android.material.button.MaterialButton button =
+                new com.google.android.material.button.MaterialButton(sheet.getContext(), null,
+                        android.R.attr.borderlessButtonStyle);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setGravity(android.view.Gravity.START | android.view.Gravity.CENTER_VERTICAL);
+        button.setOnClickListener(v -> {
+            sheet.dismiss();
+            action.run();
+        });
+        rows.addView(button, android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
     private void showVoiceChangerDialog() {
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        final SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         int current = 0;
         try {
             current = prefs.getInt(Preferences.PREF_VOICE_CHANGER_MODE, 0);
@@ -1448,7 +1766,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     }
 
     private void showEchoReverbSettingsDialog() {
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        final SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         LayoutInflater inflater = LayoutInflater.from(this);
         View view = inflater.inflate(R.layout.dialog_echo_reverb, null);
 
@@ -1556,7 +1874,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     }
 
     private void showScreenShareAudioModeDialog() {
-        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getApplicationContext());
+        final SharedPreferences prefs = ProfileStore.settings(getApplicationContext());
         int current = prefs.getInt(Preferences.PREF_SCREENSHARE_AUDIO_MODE, ScreenShareAudioHelper.MODE_BOTH);
 
         final String[] modes = new String[]{
@@ -2022,27 +2340,27 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     }
 
         public void lambda$subscriptionChange$7(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
         public void lambda$subscriptionChange$8(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
         public void lambda$subscriptionChange$9(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
         public void lambda$subscriptionChange$10(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
         public void lambda$subscriptionChange$11(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
         public void lambda$subscriptionChange$12(Boolean isOn) {
-        this.audioIcons.play(this.sounds.get(isOn.booleanValue() ? 18 : 19), 1.0f, 1.0f, 0, 0, 1.0f);
+        playAudioIcon(isOn.booleanValue() ? 18 : 19);
     }
 
     private boolean isVisibleChannel(int chanid) {
@@ -2405,7 +2723,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             emptyView = rootView.findViewById(R.id.private_chats_empty_view);
 
             if (getActivity() != null) {
-                SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(getActivity());
+                SharedPreferences sp = ProfileStore.settings(getActivity());
                 currentFilterMode = sp.getInt("pref_private_chats_filter_mode", FILTER_SERVER);
             }
 
@@ -2437,7 +2755,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         private void setFilterMode(int mode) {
             currentFilterMode = mode;
             if (getActivity() != null) {
-                PreferenceManager.getDefaultSharedPreferences(getActivity())
+                ProfileStore.settings(getActivity())
                         .edit().putInt("pref_private_chats_filter_mode", mode).apply();
             }
             updateFilterUi();
@@ -3022,9 +3340,11 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         private static final int USER_VIEW_TYPE = 2;
         private static final int VIEW_TYPE_COUNT = 4;
         private final LayoutInflater inflater;
-        Vector<Channel> subchannels = new Vector<>();
-        Vector<Channel> stickychannels = new Vector<>();
-        Vector<User> currentusers = new Vector<>();
+        private Vector<Channel> subchannels = new Vector<>();
+        private Vector<Channel> stickychannels = new Vector<>();
+        private Vector<User> currentusers = new Vector<>();
+        private Channel displayedChannel;
+        private Channel backItem;
         private boolean pendingUpdate = false;
         private final Set<Integer> knownUserIds = new HashSet<>();
         private int lastChannelId = -999;
@@ -3074,12 +3394,15 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             this.inflater = LayoutInflater.from(context);
         }
 
-        public void doNotifyDataSetChanged() {
+        private void doNotifyDataSetChanged() {
             this.pendingUpdate = false;
+            if (MainActivity.this.isDestroyed()) return;
             if (MainActivity.this.getService() == null || MainActivity.this.getClient() == null || MainActivity.this.getService().getChannels() == null || MainActivity.this.getService().getUsers() == null) {
                 if (MainActivity.this.accessibilityAssistant != null) {
                     MainActivity.this.accessibilityAssistant.lockEvents();
                 }
+                this.displayedChannel = null;
+                this.backItem = null;
                 this.subchannels.clear();
                 this.stickychannels.clear();
                 this.currentusers.clear();
@@ -3097,6 +3420,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             this.stickychannels.clear();
             this.currentusers.clear();
             Channel channel = MainActivity.this.curchannel;
+            this.displayedChannel = channel;
+            this.backItem = resolveBackItem(channel);
             if (channel != null) {
                 int chanid = channel.nChannelID;
                 this.subchannels = Utils.getSubChannels(chanid, MainActivity.this.getService().getChannels());
@@ -3231,33 +3556,37 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         private final Runnable updateRunnable = new Runnable() {
             @Override
             public void run() {
-                ChannelListAdapter.this.pendingUpdate = false;
                 ChannelListAdapter.this.doNotifyDataSetChanged();
             }
         };
 
         @Override
         public void notifyDataSetChanged() {
-            if (!this.pendingUpdate) {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                MainActivity.this.handler.post(this::notifyDataSetChanged);
+                return;
+            }
+            if (!this.pendingUpdate && !MainActivity.this.isDestroyed()) {
                 this.pendingUpdate = true;
                 MainActivity.this.handler.postDelayed(this.updateRunnable, 40L);
             }
         }
 
-        private boolean shouldShowBackItem() {
-            if (MainActivity.this.curchannel == null) {
-                return false;
+        private Channel resolveBackItem(Channel channel) {
+            if (channel == null) return null;
+            if (channel.nParentID > 0) {
+                Channel parent = MainActivity.this.getService().getChannels().get(channel.nParentID);
+                return parent != null ? parent : new Channel();
             }
-            if (MainActivity.this.curchannel.nParentID > 0) {
-                return true;
-            }
-            return MainActivity.this.prefs != null && ((Boolean) MainActivity.this.prefs.get(Preferences.PREF_DISPLAY_SHOW_ROOT_SERVER_BACK_BTN, false)).booleanValue();
+            boolean showRootBack = MainActivity.this.prefs != null
+                    && Boolean.TRUE.equals(MainActivity.this.prefs.get(Preferences.PREF_DISPLAY_SHOW_ROOT_SERVER_BACK_BTN, false));
+            return showRootBack ? new Channel() : null;
         }
 
         @Override
         public int getCount() {
             int count = this.currentusers.size() + this.subchannels.size() + this.stickychannels.size();
-            if (shouldShowBackItem()) {
+            if (this.backItem != null) {
                 return count + 1;
             }
             return count;
@@ -3265,7 +3594,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
         @Override
         public Object getItem(int position) {
-            if (MainActivity.this.curchannel == null) {
+            if (this.displayedChannel == null) {
                 if (position < this.currentusers.size()) {
                     return this.currentusers.get(position);
                 }
@@ -3285,18 +3614,9 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 return this.currentusers.get(position2);
             }
             int position3 = position2 - this.currentusers.size();
-            if (shouldShowBackItem()) {
+            if (this.backItem != null) {
                 if (position3 == 0) {
-                    if (MainActivity.this.curchannel.nParentID > 0 && MainActivity.this.getService() != null && MainActivity.this.getService().getChannels() != null) {
-                        Channel parent = MainActivity.this.getService().getChannels().get(Integer.valueOf(MainActivity.this.curchannel.nParentID));
-                        if (parent != null) {
-                            return parent;
-                        }
-                    }
-                    Channel rootParent = new Channel();
-                    rootParent.szName = "";
-                    rootParent.szTopic = "";
-                    return rootParent;
+                    return this.backItem;
                 }
                 position3--;
             }
@@ -3329,7 +3649,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
         @Override
         public int getItemViewType(int position) {
-            if (MainActivity.this.curchannel == null) {
+            if (this.displayedChannel == null) {
                 if (position < this.currentusers.size()) {
                     return 2;
                 }
@@ -3348,7 +3668,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 return 2;
             }
             int position3 = position2 - this.currentusers.size();
-            if (shouldShowBackItem()) {
+            if (this.backItem != null) {
                 if (position3 == 0) {
                     return 0;
                 }
@@ -4067,7 +4387,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             return;
         }
         if (micLevel != null) {
-            micLevel.setText(Utils.refVolumeToPercent(level) + "%");
+            micLevel.setText(Math.max(0, Utils.refGainToPercent(level)) + "%");
             micLevel.setContentDescription(getString(R.string.mic_gain_description, new Object[]{micLevel.getText()}));
         }
         if (voxSwitch != null) {
@@ -4076,7 +4396,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             voxSwitch.setContentDescription(getString(R.string.voice_activation_on));
         }
         if (micGainSeekBar != null && getClient() != null) {
-            micGainSeekBar.setProgress(Utils.refVolumeToPercent(getClient().getSoundInputGainLevel()));
+            micGainSeekBar.setProgress(Utils.refGainToPercent(getClient().getSoundInputGainLevel()));
             micGainSeekBar.setContentDescription(getString(R.string.micgain));
         }
     }
@@ -4208,6 +4528,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                     return;
                 }
                 if (seekBar == micSeekBar) {
+                    if (!fromUser) return;
                     if (service != null && service.isVoiceActivationEnabled()) {
                         if (client != null) {
                             client.setVoiceActivationLevel(progress);
@@ -4515,6 +4836,10 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     }
 
     private void initializeTeamTalkService(TeamTalkService service) {
+        if (service.getServerEntry() != null) {
+            ServerEntry entry = service.getServerEntry();
+            setTitle(android.text.TextUtils.isEmpty(entry.servername) ? entry.ipaddr : entry.servername);
+        }
         this.users = new HashMap(service.getUsers());
         int mychanid = getClient().getMyChannelID();
         if (mychanid > 0) {
@@ -4594,7 +4919,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         if (service.isVoiceActivationEnabled()) {
             micSeekBar.setProgress(getClient().getVoiceActivationLevel());
         } else {
-            micSeekBar.setProgress(Utils.refVolumeToPercent(getClient().getSoundInputGainLevel()));
+            micSeekBar.setProgress(Utils.refGainToPercent(getClient().getSoundInputGainLevel()));
         }
         TextView volLevel = (TextView) findViewById(R.id.vollevel_text);
         volLevel.setText(Utils.refVolumeToPercent(mastervol) + "%");
@@ -4622,10 +4947,12 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     @Override
     public void onServiceConnected(TeamTalkService service) {
         initializeTeamTalkService(service);
+        if (switcherVisible) service.switches.observe(renderServers);
     }
 
     @Override
     public void onServiceDisconnected(TeamTalkService service) {
+        stopCamera();
         closeTeamTalkService(service);
     }
 
@@ -4641,6 +4968,12 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION) {
+            if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                startCamera();
+            else cameraFailed();
+            return;
+        }
         Permissions granted = Permissions.onRequestResult(this, requestCode, grantResults);
         if (granted == null && (granted = Permissions.fromRequestCode(requestCode)) != Permissions.READ_MEDIA_IMAGES && granted != Permissions.READ_MEDIA_VIDEO && granted != Permissions.READ_MEDIA_AUDIO) {
             return;
@@ -4689,6 +5022,9 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdMyselfLoggedOut() {
+        if (ttsWrapper != null) ttsWrapper.clearSpeech();
+        stopCamera();
+        mediaAdapter.resetStreams();
         this.accessibilityAssistant.lockEvents();
         this.channelsAdapter.notifyDataSetChanged();
         this.accessibilityAssistant.unlockEvents();
@@ -4696,6 +5032,9 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdMyselfKickedFromChannel() {
+        if (ttsWrapper != null) ttsWrapper.clearSpeech();
+        stopCamera();
+        mediaAdapter.resetStreams();
         this.accessibilityAssistant.lockEvents();
         this.channelsAdapter.notifyDataSetChanged();
         this.accessibilityAssistant.unlockEvents();
@@ -4703,6 +5042,9 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdMyselfKickedFromChannel(User kicker) {
+        if (ttsWrapper != null) ttsWrapper.clearSpeech();
+        stopCamera();
+        mediaAdapter.resetStreams();
         this.accessibilityAssistant.lockEvents();
         this.channelsAdapter.notifyDataSetChanged();
         this.accessibilityAssistant.unlockEvents();
@@ -4710,16 +5052,18 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdUserLoggedIn(User user) {
+        String speechKey = "server:" + user.nUserID;
+        boolean announce = ttsWrapper != null && ttsWrapper.changed(speechKey, "in");
         this.users.put(Integer.valueOf(user.nUserID), user);
         this.accessibilityAssistant.lockEvents();
         this.textmsgAdapter.notifyDataSetChanged();
         this.accessibilityAssistant.unlockEvents();
         if (this.sounds.get(16) != 0) {
-            this.audioIcons.play(this.sounds.get(16), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(16);
         }
-        if (this.ttsWrapper != null && ((Boolean) this.prefs.get("server_login_checkbox", false)).booleanValue()) {
+        if (announce && ((Boolean) this.prefs.get("server_login_checkbox", false)).booleanValue()) {
             String name = Utils.getDisplayName(getBaseContext(), user);
-            this.ttsWrapper.speak(name + " " + getResources().getString(R.string.text_tts_loggedin));
+            this.ttsWrapper.speak(speechKey, name + " " + SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_loggedin)));
         }
         if (this.privateChatsFragment != null) {
             this.privateChatsFragment.reloadDialogs();
@@ -4728,16 +5072,19 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdUserLoggedOut(User user) {
+        String speechKey = "server:" + user.nUserID;
+        boolean announce = ttsWrapper != null && ttsWrapper.changed(speechKey, "out");
+        mediaAdapter.removeUser(user.nUserID);
         this.users.remove(Integer.valueOf(user.nUserID));
         this.accessibilityAssistant.lockEvents();
         this.textmsgAdapter.notifyDataSetChanged();
         this.accessibilityAssistant.unlockEvents();
         if (this.sounds.get(17) != 0) {
-            this.audioIcons.play(this.sounds.get(17), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(17);
         }
-        if (this.ttsWrapper != null && ((Boolean) this.prefs.get("server_logout_checkbox", false)).booleanValue()) {
+        if (announce && ((Boolean) this.prefs.get("server_logout_checkbox", false)).booleanValue()) {
             String name = Utils.getDisplayName(getBaseContext(), user);
-            this.ttsWrapper.speak(name + " " + getResources().getString(R.string.text_tts_loggedout));
+            this.ttsWrapper.speak(speechKey, name + " " + SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_loggedout)));
         }
         if (this.privateChatsFragment != null) {
             this.privateChatsFragment.reloadDialogs();
@@ -4760,6 +5107,8 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdUserJoinedChannel(User user) {
+        String speechKey = "channel:" + user.nUserID;
+        boolean announce = ttsWrapper != null && ttsWrapper.changed(speechKey, "join:" + user.nChannelID);
         this.users.put(Integer.valueOf(user.nUserID), user);
 
         int myUserId = getClient() != null ? getClient().getMyUserID() : 0;
@@ -4783,11 +5132,11 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             this.channelsAdapter.notifyDataSetChanged();
             this.accessibilityAssistant.unlockEvents();
 
-            if (this.ttsWrapper != null && ((Boolean) this.prefs.get("pref_tts_myself_join", false)).booleanValue()) {
+            if (announce && ((Boolean) this.prefs.get("pref_tts_myself_join", false)).booleanValue()) {
                 if (chan != null && chan.nParentID == 0) {
-                    this.ttsWrapper.speak(getString(R.string.text_cmd_joinroot));
+                    this.ttsWrapper.speak(speechKey, getString(R.string.text_cmd_joinroot));
                 } else if (chan != null && chan.szName != null && !chan.szName.isEmpty()) {
-                    this.ttsWrapper.speak(getString(R.string.text_cmd_joinchan) + " " + chan.szName);
+                    this.ttsWrapper.speak(speechKey, getString(R.string.text_cmd_joinchan) + " " + chan.szName);
                 }
             }
             return;
@@ -4800,15 +5149,15 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             this.textmsgAdapter.notifyDataSetChanged();
             this.channelsAdapter.notifyDataSetChanged();
             if (this.sounds.get(14) != 0) {
-                this.audioIcons.play(this.sounds.get(14), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(14);
             }
-            if (this.ttsWrapper != null && ((Boolean) this.prefs.get("channel_join_checkbox", false)).booleanValue()) {
+            if (announce && ((Boolean) this.prefs.get("channel_join_checkbox", false)).booleanValue()) {
                 String name = Utils.getDisplayName(getBaseContext(), user);
-                this.ttsWrapper.speak(name + " " + getResources().getString(R.string.text_tts_joined_chan));
+                this.ttsWrapper.speak(speechKey, name + " " + SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_joined_chan)));
             }
             this.accessibilityAssistant.unlockEvents();
             return;
-        } else if (this.ttsWrapper != null && (((Boolean) this.prefs.get("all_channel_join_checkbox", false)).booleanValue() || ((Boolean) this.prefs.get("all_users_channel_movement_checkbox", false)).booleanValue())) {
+        } else if (announce && (((Boolean) this.prefs.get("all_channel_join_checkbox", false)).booleanValue() || ((Boolean) this.prefs.get("all_users_channel_movement_checkbox", false)).booleanValue())) {
             String name = Utils.getDisplayName(getBaseContext(), user);
             Channel targetChan = null;
             if (getService() != null && getService().getChannels() != null) {
@@ -4821,7 +5170,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 }
             }
             String chanName = (targetChan != null && targetChan.szName != null && !targetChan.szName.isEmpty()) ? targetChan.szName : getString(R.string.text_root_chan);
-            this.ttsWrapper.speak(getString(R.string.text_tts_user_joined_other_channel, name, chanName));
+            this.ttsWrapper.speak(speechKey, String.format(SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_user_joined_other_channel)), name, chanName));
         }
 
         if (isVisibleChannel(user.nChannelID)) {
@@ -4836,6 +5185,13 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
 
     @Override
     public void onCmdUserLeftChannel(int channelid, User user) {
+        String speechKey = "channel:" + user.nUserID;
+        boolean announce = ttsWrapper != null && ttsWrapper.changed(speechKey, "leave:" + channelid);
+        mediaAdapter.removeUser(user.nUserID);
+        if (getClient() != null && user.nUserID == getClient().getMyUserID()) {
+            stopCamera();
+            mediaAdapter.resetStreams();
+        }
         this.users.put(Integer.valueOf(user.nUserID), user);
 
         int myUserId = getClient() != null ? getClient().getMyUserID() : 0;
@@ -4863,11 +5219,11 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 this.accessibilityAssistant.unlockEvents();
             }
 
-            if (this.ttsWrapper != null && ((Boolean) this.prefs.get("pref_tts_myself_leave", false)).booleanValue()) {
+            if (announce && ((Boolean) this.prefs.get("pref_tts_myself_leave", false)).booleanValue()) {
                 if (chan != null && chan.nParentID == 0) {
-                    this.ttsWrapper.speak(getString(R.string.text_cmd_leftroot));
+                    this.ttsWrapper.speak(speechKey, getString(R.string.text_cmd_leftroot));
                 } else if (chan != null && chan.szName != null && !chan.szName.isEmpty()) {
-                    this.ttsWrapper.speak(getString(R.string.text_cmd_leftchan) + " " + chan.szName);
+                    this.ttsWrapper.speak(speechKey, getString(R.string.text_cmd_leftchan) + " " + chan.szName);
                 }
             }
             if (this.privateChatsFragment != null) {
@@ -4889,18 +5245,18 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             this.textmsgAdapter.notifyDataSetChanged();
             this.channelsAdapter.notifyDataSetChanged();
             if (this.sounds.get(15) != 0) {
-                this.audioIcons.play(this.sounds.get(15), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(15);
             }
-            if (this.ttsWrapper != null && ((Boolean) this.prefs.get("channel_leave_checkbox", false)).booleanValue()) {
+            if (announce && ((Boolean) this.prefs.get("channel_leave_checkbox", false)).booleanValue()) {
                 String name = Utils.getDisplayName(getBaseContext(), user);
-                this.ttsWrapper.speak(name + " " + getResources().getString(R.string.text_tts_left_chan));
+                this.ttsWrapper.speak(speechKey, name + " " + SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_left_chan)));
             }
             this.accessibilityAssistant.unlockEvents();
             if (this.privateChatsFragment != null) {
                 this.privateChatsFragment.reloadDialogs();
             }
             return;
-        } else if (this.ttsWrapper != null && (((Boolean) this.prefs.get("all_channel_leave_checkbox", false)).booleanValue() || ((Boolean) this.prefs.get("all_users_channel_movement_checkbox", false)).booleanValue())) {
+        } else if (announce && (((Boolean) this.prefs.get("all_channel_leave_checkbox", false)).booleanValue() || ((Boolean) this.prefs.get("all_users_channel_movement_checkbox", false)).booleanValue())) {
             String name = Utils.getDisplayName(getBaseContext(), user);
             Channel targetChan = null;
             if (getService() != null && getService().getChannels() != null) {
@@ -4913,7 +5269,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 }
             }
             String chanName = (targetChan != null && targetChan.szName != null && !targetChan.szName.isEmpty()) ? targetChan.szName : getString(R.string.text_root_chan);
-            this.ttsWrapper.speak(getString(R.string.text_tts_user_left_other_channel, name, chanName));
+            this.ttsWrapper.speak(speechKey, String.format(SpeechGrammar.inflect(user.nStatusMode, getString(R.string.text_tts_user_left_other_channel)), name, chanName));
         }
 
         if (isVisibleChannel(channelid)) {
@@ -4933,12 +5289,12 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 boolean typing = textmessage.szMessage.endsWith("1");
                 if (typing) {
                     if (this.sounds.get(SOUND_TYPING) != 0) {
-                        this.audioIcons.play(this.sounds.get(SOUND_TYPING), 1.0f, 1.0f, 0, 0, 1.0f);
+                        playAudioIcon(SOUND_TYPING);
                     }
-                    if (this.ttsWrapper != null && ((Boolean) this.prefs.get("pref_tts_typing", true)).booleanValue()) {
+                    if (this.ttsWrapper != null && ttsWrapper.changed("typing:" + textmessage.nFromUserID, "typing") && ((Boolean) this.prefs.get("pref_tts_typing", true)).booleanValue()) {
                         User sender = getService() != null ? getService().getUsers().get(Integer.valueOf(textmessage.nFromUserID)) : null;
                         String name = sender != null ? Utils.getDisplayName(getBaseContext(), sender) : "";
-                        this.ttsWrapper.speak(getString(R.string.text_tts_user_typing, name));
+                        this.ttsWrapper.speak("typing:" + textmessage.nFromUserID, getString(R.string.text_tts_user_typing, name));
                     }
                 }
             }
@@ -4953,7 +5309,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         switch (completemsg.nMsgType) {
             case 1:
                 if (this.sounds.get(3) != 0) {
-                    this.audioIcons.play(this.sounds.get(3), 1.0f, 1.0f, 0, 0, 1.0f);
+                    playAudioIcon(3);
                 }
                 User sender = getService() != null ? getService().getUsers().get(Integer.valueOf(completemsg.nFromUserID)) : null;
                 String name = Utils.getDisplayName(getBaseContext(), sender);
@@ -4988,7 +5344,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 this.accessibilityAssistant.unlockEvents();
                 if (completemsg.nFromUserID != getService().getTTInstance().getMyUserID()) {
                     if (this.sounds.get(4) != 0) {
-                        this.audioIcons.play(this.sounds.get(4), 1.0f, 1.0f, 0, 0, 1.0f);
+                        playAudioIcon(4);
                     }
                     if (this.ttsWrapper != null && ((Boolean) this.prefs.get("channel_message_checkbox", false)).booleanValue()) {
                         User sender2 = getService() != null ? getService().getUsers().get(Integer.valueOf(completemsg.nFromUserID)) : null;
@@ -4996,7 +5352,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                     }
                 } else if (completemsg.nFromUserID == getService().getTTInstance().getMyUserID()) {
                     if (this.sounds.get(20) != 0) {
-                        this.audioIcons.play(this.sounds.get(20), 1.0f, 1.0f, 0, 0, 1.0f);
+                        playAudioIcon(20);
                     }
                     if (this.ttsWrapper != null && ((Boolean) this.prefs.get("channel_message_sent_checkbox", false)).booleanValue()) {
                         this.ttsWrapper.speak(getString(R.string.text_tts_channel_message_sent, new Object[]{completemsg.szMessage}));
@@ -5009,7 +5365,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 this.textmsgAdapter.notifyDataSetChanged();
                 this.accessibilityAssistant.unlockEvents();
                 if (this.sounds.get(5) != 0) {
-                    this.audioIcons.play(this.sounds.get(5), 1.0f, 1.0f, 0, 0, 1.0f);
+                    playAudioIcon(5);
                 }
                 if (this.ttsWrapper != null && ((Boolean) this.prefs.get("broadcast_message_checkbox", false)).booleanValue()) {
                     User sender3 = getService() != null ? getService().getUsers().get(Integer.valueOf(completemsg.nFromUserID)) : null;
@@ -5044,10 +5400,10 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             }
             int myuserid = getClient().getMyUserID();
             if (channel.transmitUsersQueue[0] == myuserid && this.mychannel.transmitUsersQueue[0] != myuserid && this.sounds.get(12) != 0) {
-                this.audioIcons.play(this.sounds.get(12), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(12);
             }
             if (this.mychannel.transmitUsersQueue[0] == myuserid && channel.transmitUsersQueue[0] != myuserid && this.sounds.get(13) != 0) {
-                this.audioIcons.play(this.sounds.get(13), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(13);
             }
             setMyChannel(channel);
         }
@@ -5070,7 +5426,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     public void onCmdFileNew(RemoteFile remotefile) {
         this.filesAdapter.update();
         if (this.activecmds.size() == 0 && getClient().getMyChannelID() == remotefile.nChannelID && this.sounds.get(7) != 0) {
-            this.audioIcons.play(this.sounds.get(7), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(7);
         }
     }
 
@@ -5078,14 +5434,17 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
     public void onCmdFileRemove(RemoteFile remotefile) {
         this.filesAdapter.update();
         if (this.activecmds.size() == 0 && getClient().getMyChannelID() == remotefile.nChannelID && this.sounds.get(7) != 0) {
-            this.audioIcons.play(this.sounds.get(7), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(7);
         }
     }
 
     @Override
     public void onConnectionLost() {
+        if (ttsWrapper != null) ttsWrapper.clearSpeech();
+        stopCamera();
+        mediaAdapter.resetStreams();
         if (this.sounds.get(6) != 0) {
-            this.audioIcons.play(this.sounds.get(6), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(6);
         }
     }
 
@@ -5109,7 +5468,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
             if (voiceTransmissionEnabled) {
                 this.accessibilityAssistant.shutUp();
                 if (this.sounds.get(1) != 0) {
-                    this.audioIcons.play(this.sounds.get(1), 1.0f, 1.0f, 0, 0, 1.0f);
+                    playAudioIcon(1);
                 }
                 if (ptt_vibrate) {
                     Vibrator vibrat = (Vibrator) getSystemService("vibrator");
@@ -5119,7 +5478,7 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
                 return;
             }
             if (this.sounds.get(2) != 0) {
-                this.audioIcons.play(this.sounds.get(2), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(2);
             }
             if (ptt_vibrate) {
                 Vibrator vibrat2 = (Vibrator) getSystemService("vibrator");
@@ -5136,10 +5495,10 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         SparseIntArray sparseIntArray = this.sounds;
         if (voiceActivationEnabled) {
             if (sparseIntArray.get(8) != 0) {
-                this.audioIcons.play(this.sounds.get(8), 1.0f, 1.0f, 0, 0, 1.0f);
+                playAudioIcon(8);
             }
         } else if (sparseIntArray.get(9) != 0) {
-            this.audioIcons.play(this.sounds.get(9), 1.0f, 1.0f, 0, 0, 1.0f);
+            playAudioIcon(9);
         }
     }
 
@@ -5201,12 +5560,20 @@ public class MainActivity extends AppCompatActivity implements TeamTalkConnectio
         builder.show();
     }
 
+    private void playAudioIcon(int soundIndex) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            handler.post(() -> playAudioIcon(soundIndex));
+            return;
+        }
+        int sound = sounds.get(soundIndex);
+        if (!isDestroyed() && audioIcons != null && sound != 0) {
+            audioIcons.play(sound, 1.0f, 1.0f, 0, 0, 1.0f);
+        }
+    }
+
     @Override
     public void onVoiceActivation(boolean bVoiceActive) {
         adjustTxState(bVoiceActive);
-        int sound = this.sounds.get(bVoiceActive ? 10 : 11);
-        if (sound != 0) {
-            this.audioIcons.play(sound, 1.0f, 1.0f, 0, 0, 1.0f);
-        }
+        playAudioIcon(bVoiceActive ? 10 : 11);
     }
 }

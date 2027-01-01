@@ -1,10 +1,11 @@
 package org.nekit.ttproplus.backend;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
-import androidx.preference.PreferenceManager;
 import android.util.Log;
 
 public class AudioEffectsManager {
@@ -15,12 +16,13 @@ public class AudioEffectsManager {
     private SharedPreferences prefs;
 
     private AudioEffectsManager(Context context) {
-        this.prefs = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+        this.prefs = ProfileStore.settings(context.getApplicationContext());
         initEffects();
     }
 
     public static synchronized AudioEffectsManager getInstance(Context context) {
-        if (instance == null) {
+        if (instance == null || instance.prefs != ProfileStore.settings(context)) {
+            if (instance != null) instance.release();
             instance = new AudioEffectsManager(context);
         }
         return instance;

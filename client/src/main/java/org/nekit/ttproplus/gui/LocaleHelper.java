@@ -1,8 +1,9 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.content.SharedPreferences;
-import androidx.preference.PreferenceManager;
 import android.text.TextUtils;
 
 import androidx.appcompat.app.AppCompatDelegate;
@@ -14,7 +15,7 @@ public class LocaleHelper {
 
     public static void applyLanguage(Context context) {
         if (context == null) return;
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String lang = prefs.getString(LANGUAGE_PREF_KEY, "system");
         applyLanguage(lang);
     }

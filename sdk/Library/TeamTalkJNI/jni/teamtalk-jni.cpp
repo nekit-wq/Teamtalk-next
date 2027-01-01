@@ -60,6 +60,57 @@ static TTInstance* GetTTInstance(JNIEnv* env, jobject thiz)
 
 extern "C" {
 
+    JNIEXPORT jint JNICALL Java_org_nekit_ttproplus_utils_LiveVideo_start(
+        JNIEnv* env, jclass, jobject client, jint channel, jint width, jint height,
+        jint fps, jint bitrate, jboolean screen)
+    {
+        return TT_StartExternalVideo(GetTTInstance(env, client), channel, width, height, fps, bitrate, screen);
+    }
+
+    JNIEXPORT void JNICALL Java_org_nekit_ttproplus_utils_LiveVideo_stop(
+        JNIEnv* env, jclass, jobject client, jint stream)
+    {
+        TT_StopExternalVideo(GetTTInstance(env, client), stream);
+    }
+
+    JNIEXPORT jboolean JNICALL Java_org_nekit_ttproplus_utils_LiveVideo_submit(
+        JNIEnv* env, jclass, jobject client, jint stream, jint w, jint h, jbyteArray rgba)
+    {
+        if (!rgba || w < 4 || h < 4 || w > 1920 || h > 1920 || ((w | h) & 1) ||
+            env->GetArrayLength(rgba) != w * h * 4)
+            return JNI_FALSE;
+        thread_local std::vector<unsigned char> planes;
+        planes.resize(w * h * 3 / 2);
+        auto* raw = env->GetByteArrayElements(rgba, nullptr);
+        if (!raw)
+            return JNI_FALSE;
+        const auto* src = reinterpret_cast<const unsigned char*>(raw);
+        auto* y = planes.data();
+        auto* u = y + w * h;
+        auto* v = u + w * h / 4;
+        for (int row = 0; row < h; row += 2)
+        {
+            for (int col = 0; col < w; col += 2)
+            {
+                int r = 0, g = 0, b = 0;
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx)
+                    {
+                        const int pos = (row + dy) * w + col + dx;
+                        const auto* p = src + pos * 4;
+                        y[pos] = 16 + ((66*p[0] + 129*p[1] + 25*p[2] + 128) >> 8);
+                        r += p[0]; g += p[1]; b += p[2];
+                    }
+                *u++ = 128 + ((-38*r - 74*g + 112*b + 512) >> 10);
+                *v++ = 128 + ((112*r - 94*g - 18*b + 512) >> 10);
+            }
+        }
+        env->ReleaseByteArrayElements(rgba, raw, JNI_ABORT);
+        return TT_SubmitExternalVideo(GetTTInstance(env, client), stream,
+            reinterpret_cast<char*>(planes.data()), static_cast<INT32>(planes.size())) ? JNI_TRUE : JNI_FALSE;
+    }
+
+
     JNIEXPORT jstring JNICALL Java_dk_bearware_TeamTalkBase_getVersion(JNIEnv* env,
                                                                        jclass /*unused*/)
     {
@@ -834,7 +885,9 @@ extern "C" {
                                                                            jobject lpDesktopWindow,
                                                                            jint nConvertBmpFormat)
     {
-        DesktopWindow wnd;
+        if (!lpDesktopWindow)
+            return -1;
+        DesktopWindow wnd{};
         setDesktopWindow(env, wnd, lpDesktopWindow, J2N);
 
         jclass cls = env->GetObjectClass(lpDesktopWindow);
@@ -842,6 +895,8 @@ extern "C" {
         assert(fid_frmbuf);
 
         auto buf = (jbyteArray)env->GetObjectField(lpDesktopWindow, fid_frmbuf);
+        if (!buf)
+            return -1;
         jbyte* bufptr = env->GetByteArrayElements(buf, nullptr);
         if(bufptr == nullptr)
             return -1;
@@ -852,7 +907,7 @@ extern "C" {
         jint const ret = TT_SendDesktopWindow(GetTTInstance(env, thiz),
                                         &wnd, (BitmapFormat)nConvertBmpFormat);
 
-       env->ReleaseByteArrayElements(buf, bufptr, 0);
+        env->ReleaseByteArrayElements(buf, bufptr, JNI_ABORT);
        return ret;
     }
 

@@ -77,13 +77,18 @@ public class AudioCodecActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         ThemeHelper.applyTheme(this);
+        // Restored fragments read the codec in onAttach during super.onCreate.
+        audiocodec = Utils.getAudioCodec(getIntent());
         super.onCreate(savedInstanceState);
+        if (audiocodec == null) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_audiocodec);
         EdgeToEdgeHelper.enableEdgeToEdge(this);
 
         getSupportActionBar().setDisplayHomeAsUpEnabled(true);
 
-        audiocodec = Utils.getAudioCodec(this.getIntent());
 
         int tab_index = 0;
         switch(audiocodec.nCodec) {
@@ -109,7 +114,8 @@ public class AudioCodecActivity extends AppCompatActivity {
         mTabLayout = findViewById(R.id.tab_layout);
         mTabLayout.setupWithViewPager(mViewPager);
 
-        mViewPager.setCurrentItem(tab_index);
+        if (savedInstanceState == null) mViewPager.setCurrentItem(tab_index);
+        findViewById(R.id.codec_save).setOnClickListener(v -> saveCodec());
     }
 
     @Override
@@ -124,44 +130,46 @@ public class AudioCodecActivity extends AppCompatActivity {
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) {
-            int i = mViewPager.getCurrentItem();
-            Fragment frag = mSectionsPagerAdapter.getItem(i);
-            switch (i) {
-                case TAB_OPUS: {
-                    OPUSFragment opusfrag = (OPUSFragment) frag;
-                    audiocodec.opus = opusfrag.exchangeOpusCodec(opusfrag.getView(), true);
-                    audiocodec.nCodec = Codec.OPUS_CODEC;
-                    break;
-                }
-                case TAB_SPEEX: {
-                    SpeexFragment spxfrag = (SpeexFragment) frag;
-                    audiocodec.speex = spxfrag.exchangeSpeexCodec(spxfrag.getView(), true);
-                    audiocodec.nCodec = Codec.SPEEX_CODEC;
-                    break;
-                }
-                case TAB_SPEEXVBR: {
-                    SpeexVBRFragment spxfrag = (SpeexVBRFragment) frag;
-                    audiocodec.speex_vbr = spxfrag.exchangeSpeexVBRCodec(spxfrag.getView(), true);
-                    audiocodec.nCodec = Codec.SPEEX_VBR_CODEC;
-                    break;
-                }
-                case TAB_NOAUDIO: {
-                    audiocodec.nCodec = Codec.NO_CODEC;
-                    break;
-                }
-            }
-
-            Intent intent = getIntent();
-            setResult(RESULT_OK, Utils.putAudioCodec(intent, audiocodec));
-            finish();
-        } else {
-            return super.onOptionsItemSelected(item);
-        }
-        
+        if (item.getItemId() != android.R.id.home) return super.onOptionsItemSelected(item);
+        saveCodec();
         return true;
     }
-    
+
+    private void saveCodec() {
+        int i = mViewPager.getCurrentItem();
+        Fragment frag = getSupportFragmentManager().findFragmentByTag(
+                "android:switcher:" + mViewPager.getId() + ":" + mSectionsPagerAdapter.getItemId(i));
+        if (frag == null || frag.getView() == null) return;
+        switch (i) {
+            case TAB_OPUS: {
+                OPUSFragment opusfrag = (OPUSFragment) frag;
+                audiocodec.opus = opusfrag.exchangeOpusCodec(opusfrag.getView(), true);
+                audiocodec.nCodec = Codec.OPUS_CODEC;
+                break;
+            }
+            case TAB_SPEEX: {
+                SpeexFragment spxfrag = (SpeexFragment) frag;
+                audiocodec.speex = spxfrag.exchangeSpeexCodec(spxfrag.getView(), true);
+                audiocodec.nCodec = Codec.SPEEX_CODEC;
+                break;
+            }
+            case TAB_SPEEXVBR: {
+                SpeexVBRFragment spxfrag = (SpeexVBRFragment) frag;
+                audiocodec.speex_vbr = spxfrag.exchangeSpeexVBRCodec(spxfrag.getView(), true);
+                audiocodec.nCodec = Codec.SPEEX_VBR_CODEC;
+                break;
+            }
+            case TAB_NOAUDIO: {
+                audiocodec.nCodec = Codec.NO_CODEC;
+                break;
+            }
+        }
+
+        Intent intent = getIntent();
+        setResult(RESULT_OK, Utils.putAudioCodec(intent, audiocodec));
+        finish();
+    }
+
     public class SectionsPagerAdapter extends FragmentPagerAdapter {
 
         public SectionsPagerAdapter(FragmentManager fm) {

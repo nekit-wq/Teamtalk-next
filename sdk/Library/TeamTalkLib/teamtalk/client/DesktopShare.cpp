@@ -106,7 +106,7 @@ int DesktopInitiator::NewBitmap(const char* bmp_bits, int size, uint32_t tm)
                 TTASSERT(pixel_y < GetHeight());
 
                 int byte_pos = (pixel_x + pixel_y * GetWidth()) * m_pixel_size;
-                byte_pos += GetHeight() * m_padding;
+                byte_pos += pixel_y * m_padding;
                 TTASSERT(byte_pos < size);
                 const char* byte_pos_ptr = &bmp_bits[byte_pos];
                 memcpy(&m_tmp_block[size_t(width)*i*m_pixel_size], byte_pos_ptr, size_t(width) * m_pixel_size);
@@ -158,26 +158,17 @@ void DesktopInitiator::GetDesktopPackets(desktoppackets_t& packets)
 {
     //ensure thread has exited from
     TTASSERT(this->thr_count() == 0);
-    TTASSERT(!m_desktop_packets.empty());
     TTASSERT(!m_abort);
     if(m_abort)
         return;
 
-    packets = m_desktop_packets;
-    m_desktop_packets.clear();
+    packets.swap(m_desktop_packets);
 }
 
 int DesktopInitiator::svc()
 {
     TTASSERT(!m_dirty_blocknums.empty());
     TTASSERT(m_desktop_packets.empty());
-
-    //compressed dirty blocks
-    map_blocks_t dirty_blocks;
-
-    CompressDirtyBlocks(dirty_blocks);
-    if(m_abort)
-        return 0;
 
     //update CRC values
     UpdateBlocksCRC(m_blocks, m_dirty_blocknums, m_block_crcs, m_crc_blocks);
@@ -188,6 +179,12 @@ int DesktopInitiator::svc()
     DuplicateBlocks(m_dirty_blocknums, m_block_crcs,
                     m_crc_blocks, dups, ignore_blocks);
     
+    // Duplicate destinations are represented by references in the packet.
+    map_blocks_t dirty_blocks;
+    CompressDirtyBlocks(dirty_blocks, ignore_blocks);
+    // A partial frame would leave the peer and our CRC cache out of sync.
+    if (m_abort || dirty_blocks.size() + ignore_blocks.size() != m_dirty_blocknums.size())
+        return -1;
     m_dirty_blocknums.clear();
 
     m_desktop_packets = BuildDesktopPackets(m_newsession, m_userid, 
@@ -200,59 +197,41 @@ int DesktopInitiator::svc()
     return 0;
 }
 
-void DesktopInitiator::CompressDirtyBlocks(map_blocks_t& blocks)
+void DesktopInitiator::CompressDirtyBlocks(map_blocks_t& blocks, const std::set<uint16_t>& ignored)
 {
-    auto ii=m_dirty_blocknums.begin();
-    while(ii != m_dirty_blocknums.end() && !m_abort)
+    // Keep the workspace for one frame. Each block remains independently decodable.
+    z_stream stream = {};
+    if (deflateInit(&stream, Z_DEFAULT_COMPRESSION) != Z_OK)
+        return;
+    struct Cleanup
     {
-        blocks[*ii] = std::vector<char>(BLOCK_MAX_BYTESIZE);
-        if(!CompressBlock(*ii, blocks[*ii]))
-            blocks.erase(*ii);
-        ii++;
+        z_stream& stream;
+        ~Cleanup() { deflateEnd(&stream); }
+    } cleanup{stream};
+
+    for (auto number : m_dirty_blocknums)
+    {
+        if (m_abort)
+            break;
+        if (ignored.contains(number))
+            continue;
+        auto input = m_blocks.find(number);
+        if (input == m_blocks.end())
+            continue;
+        auto& output = blocks[number];
+        output.resize(BLOCK_MAX_BYTESIZE);
+        stream.next_in = reinterpret_cast<Bytef*>(input->second.data());
+        stream.avail_in = static_cast<uInt>(input->second.size());
+        stream.next_out = reinterpret_cast<Bytef*>(output.data());
+        stream.avail_out = static_cast<uInt>(output.size());
+        if (deflate(&stream, Z_FINISH) == Z_STREAM_END)
+            output.resize(output.size() - stream.avail_out);
+        else
+            blocks.erase(number);
+        if (deflateReset(&stream) != Z_OK)
+            break;
     }
 }
-
-bool DesktopInitiator::CompressBlock(int block_no, std::vector<char>& outbuf)
-{
-    auto const ii = m_blocks.find(block_no);
-    if(ii == m_blocks.end())
-        return false;
-
-    int ret = 0;
-    bool success = false;
-
-    z_stream strm = {};
-
-    //Z_BEST_COMPRESSION
-    //Z_DEFAULT_COMPRESSION
-    //Z_BEST_SPEED
-    ret = deflateInit(&strm, Z_DEFAULT_COMPRESSION);
-
-    assert(ret == Z_OK);
-
-    strm.avail_in = (uInt)ii->second.size();
-    strm.next_in = reinterpret_cast<Bytef*>(ii->second.data());
-
-    strm.avail_out = (uInt)outbuf.size();
-    strm.next_out = reinterpret_cast<Bytef*>(outbuf.data());
-
-    ret = deflate(&strm, Z_FINISH);
-    assert(ret == Z_STREAM_END);
-
-    success = ret == Z_STREAM_END;
-
-    std::vector<char> const tmp = outbuf;
-
-    if(success)
-        outbuf.resize(outbuf.size() - strm.avail_out);
-
-    ret = deflateEnd(&strm);
-    assert(ret == Z_OK);
-
-    return success;
-}
-
-
 
 DesktopViewer::DesktopViewer(const DesktopWindow& wnd)
 : DesktopSession(wnd)
@@ -291,7 +270,7 @@ void DesktopViewer::AddCompressedBlock(int block_no, const char* inbuf, int in_s
         int const pixel_y = (h * m_block_height) + i;
 
         int byte_pos = (pixel_x + pixel_y * GetWidth()) * m_pixel_size;
-        byte_pos += GetHeight() * m_padding;
+        byte_pos += pixel_y * m_padding;
         TTASSERT(byte_pos < m_bitmap.size());
         char* byte_pos_ptr = &m_bitmap[byte_pos];
         memcpy(byte_pos_ptr, &outbuf[size_t(width)*i*m_pixel_size], size_t(width) * m_pixel_size);
@@ -327,8 +306,8 @@ void DesktopViewer::AddDuplicateBlock(int src_block_no, int dest_block_no)
 
         int src_byte_pos = (src_pixel_x + src_pixel_y * GetWidth()) * m_pixel_size;
         int dest_byte_pos = (dest_pixel_x + dest_pixel_y * GetWidth()) * m_pixel_size;
-        src_byte_pos += GetHeight() * m_padding;
-        dest_byte_pos += GetHeight() * m_padding;
+        src_byte_pos += src_pixel_y * m_padding;
+        dest_byte_pos += dest_pixel_y * m_padding;
         TTASSERT(src_byte_pos < m_bitmap.size());
         TTASSERT(dest_byte_pos < m_bitmap.size());
         char* src_byte_pos_ptr = &m_bitmap[src_byte_pos];

@@ -1,4 +1,8 @@
-# TeamTalkLib
+# TeamTalk native core
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+The Android build links TeamTalk5Lib into TeamTalk5-jni. AudioThread filters the microphone signal and DesktopShare sends camera and desktop updates. Keep separate build directories for each ABI.
 
 Building the TeamTalk server and DLL binaries requires that the user
 is familiar with [CMake](http://www.cmake.org). CMake is a build

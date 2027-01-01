@@ -22,7 +22,6 @@
  */
 
 package org.nekit.ttproplus.gui;
-import org.nekit.ttproplus.R;
 
 import org.nekit.ttproplus.backend.TeamTalkService;
 
@@ -31,6 +30,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.KeyEvent;
 
+import androidx.core.content.IntentCompat;
+
 public class MediaButtonEventReceiver extends BroadcastReceiver {
 
     @Override
@@ -38,7 +39,7 @@ public class MediaButtonEventReceiver extends BroadcastReceiver {
         if (Intent.ACTION_MEDIA_BUTTON.equals(intent.getAction())) {
             TeamTalkService.LocalBinder serviceBinder = (TeamTalkService.LocalBinder)peekService(context, new Intent(context, TeamTalkService.class));
             TeamTalkService ttService = (serviceBinder != null) ? serviceBinder.getService() : null;
-            KeyEvent keyEvent = (KeyEvent)intent.getExtras().get(Intent.EXTRA_KEY_EVENT);
+            KeyEvent keyEvent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_KEY_EVENT, KeyEvent.class);
             if (ttService != null && keyEvent != null) {
                 int keyAction = keyEvent.getAction();
                 int keyCode = keyEvent.getKeyCode();
@@ -53,7 +54,9 @@ public class MediaButtonEventReceiver extends BroadcastReceiver {
                         else
                             ttService.enableVoiceTransmission(!ttService.isVoiceTransmissionEnabled());
                     }
-                    abortBroadcast();
+                    if (isOrderedBroadcast()) {
+                        abortBroadcast();
+                    }
                     break;
                 default:
                     break;

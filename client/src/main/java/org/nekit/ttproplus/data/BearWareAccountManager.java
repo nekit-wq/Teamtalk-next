@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import androidx.preference.PreferenceManager;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.gson.Gson;
@@ -29,20 +28,16 @@ public class BearWareAccountManager {
         void onAccountSelected(BearWareAccount account);
     }
 
-    public static BearWareAccountManager getInstance(Context ctx) {
-        if (instance == null) {
-            synchronized (BearWareAccountManager.class) {
-                if (instance == null) {
-                    instance = new BearWareAccountManager(ctx.getApplicationContext());
-                }
-            }
+    public static synchronized BearWareAccountManager getInstance(Context ctx) {
+        if (instance == null || instance.prefs != ProfileStore.settings(ctx)) {
+            instance = new BearWareAccountManager(ctx.getApplicationContext());
         }
         return instance;
     }
 
     private BearWareAccountManager(Context ctx) {
         this.context = ctx;
-        this.prefs = PreferenceManager.getDefaultSharedPreferences(ctx);
+        this.prefs = ProfileStore.settings(ctx);
         loadAccounts();
     }
 

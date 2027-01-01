@@ -59,8 +59,7 @@ void AudioThread::SetMicrophoneEqualizer(const std::vector<float>& gains_db)
 {
     std::unique_lock<std::recursive_mutex> const g(m_preprocess_lock);
     m_mic_eq_gains_db = gains_db;
-    m_mic_eq_state.clear();
-    m_mic_eq_state.resize(m_mic_eq_gains_db.size() * 2, std::vector<float>(4, 0.0f));
+    m_mic_rate = 0;
 }
 
 void AudioThread::ApplyMicrophoneEqualizer(media::AudioFrame& audblock)
@@ -74,39 +73,45 @@ void AudioThread::ApplyMicrophoneEqualizer(media::AudioFrame& audblock)
     if (channels <= 0 || sample_rate <= 0)
         return;
 
-    static const float frequencies[] = {60.0f, 120.0f, 250.0f, 500.0f, 1000.0f, 2000.0f, 4000.0f, 8000.0f, 16000.0f};
-    const size_t bands = std::min(m_mic_eq_gains_db.size(), sizeof(frequencies) / sizeof(frequencies[0]));
-    if (m_mic_eq_state.size() != bands * static_cast<size_t>(channels))
-        m_mic_eq_state.resize(bands * static_cast<size_t>(channels), std::vector<float>(4, 0.0f));
-
-    for (size_t band = 0; band < bands; ++band)
+    if (m_mic_rate != audblock.inputfmt.samplerate || m_mic_channels != channels)
     {
-        const float gain = m_mic_eq_gains_db[band];
-        if (gain == 0.0f)
-            continue;
-        const float a = std::pow(10.0f, gain / 40.0f);
-        const float w0 = 2.0f * 3.14159265358979323846f * frequencies[band] / sample_rate;
-        const float alpha = std::sin(w0) / (2.0f * 1.0f);
-        const float b0 = 1.0f + alpha * a;
-        const float b1 = -2.0f * std::cos(w0);
-        const float b2 = 1.0f - alpha * a;
-        const float a0 = 1.0f + alpha / a;
-        const float a1 = -2.0f * std::cos(w0);
-        const float a2 = 1.0f - alpha / a;
-        const float nb0 = b0 / a0, nb1 = b1 / a0, nb2 = b2 / a0;
-        const float na1 = a1 / a0, na2 = a2 / a0;
+        static constexpr float hz[] = {60, 120, 250, 500, 1000, 2000, 4000, 8000, 16000};
+        m_mic_filters.clear();
+        const auto bands = std::min(m_mic_eq_gains_db.size(), sizeof(hz) / sizeof(hz[0]));
+        for (size_t i = 0; i < bands; ++i)
+        {
+            const float gain = m_mic_eq_gains_db[i];
+            if (!std::isfinite(gain) || gain == 0 || hz[i] >= sample_rate / 2)
+                continue;
+            const float a = std::pow(10.0f, gain / 40.0f);
+            const float w = 2.0f * 3.14159265358979323846f * hz[i] / sample_rate;
+            const float alpha = std::sin(w) / 2;
+            const float scale = 1 + alpha / a;
+            if (!std::isfinite(a) || !std::isfinite(scale))
+                continue;
+            m_mic_filters.push_back({(1 + alpha * a) / scale, -2 * std::cos(w) / scale,
+                                     (1 - alpha * a) / scale, (1 - alpha / a) / scale});
+        }
+        m_mic_history.assign(m_mic_filters.size() * channels, MicHistory{});
+        m_mic_rate = audblock.inputfmt.samplerate;
+        m_mic_channels = channels;
+    }
 
+    size_t index = 0;
+    for (const auto& filter : m_mic_filters)
+    {
         for (int channel = 0; channel < channels; ++channel)
         {
-            std::vector<float>& state = m_mic_eq_state[band * static_cast<size_t>(channels) + channel];
-            for (int sample = 0; sample < audblock.input_samples; ++sample)
+            auto& state = m_mic_history[index++];
+            size_t pos = channel;
+            for (int sample = 0; sample < audblock.input_samples; ++sample, pos += channels)
             {
-                const size_t index = static_cast<size_t>(sample) * channels + channel;
-                const float x = static_cast<float>(audblock.input_buffer[index]);
-                const float y = nb0 * x + state[0];
-                state[0] = nb1 * x - na1 * y + state[1];
-                state[1] = nb2 * x - na2 * y;
-                audblock.input_buffer[index] = static_cast<short>(std::max(-32768.0f, std::min(32767.0f, y)));
+                const float x = audblock.input_buffer[pos];
+                const float y = filter.b0 * x + state.z1;
+                // The normalized a1 and b1 coefficients are identical.
+                state.z1 = filter.b1 * x - filter.b1 * y + state.z2;
+                state.z2 = filter.b2 * x - filter.a2 * y;
+                audblock.input_buffer[pos] = static_cast<short>(std::max(-32768.0f, std::min(32767.0f, y)));
             }
         }
     }

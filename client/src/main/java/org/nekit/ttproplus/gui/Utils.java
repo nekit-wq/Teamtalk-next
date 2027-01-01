@@ -22,6 +22,8 @@
  */
 
 package org.nekit.ttproplus.gui;
+
+import org.nekit.ttproplus.data.ProfileStore;
 import org.nekit.ttproplus.R;
 
 import android.content.Context;
@@ -36,7 +38,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.Environment;
-import androidx.preference.PreferenceManager;
 import android.text.TextUtils;
 import android.util.Log;
 import android.util.Xml;
@@ -341,7 +342,7 @@ public class Utils {
 
     public static Optional<String> ttsTransmitUsersToggled(Context context, Channel oldchan, Channel updchan, Map<Integer, User> users) {
 
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         Set<Integer> allUserIds = new HashSet<>();
         Map<Integer, Integer> oldTransmitUsers = Utils.transmitUsersToMap(oldchan.transmitUsers);
         Map<Integer, Integer> newTransmitUsers = Utils.transmitUsersToMap(updchan.transmitUsers);
@@ -405,7 +406,7 @@ public class Utils {
     }
 
     public static boolean ttsScriptionPreferenceEnabled(Context context, int subscription) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         switch (subscription) {
             case Subscription.SUBSCRIBE_USER_MSG :
                 return prefs.getBoolean("subscription_user_msg_checkbox", false);
@@ -439,7 +440,7 @@ public class Utils {
 
     public static String ttsGenerateSubscriptionText(Context context, @StringRes int id, User user, boolean isOn) {
         return String.format("%s %s %s", getDisplayName(context, user),
-                context.getResources().getString(id),
+                SpeechGrammar.inflect(user.nStatusMode, context.getString(id)),
                 (isOn ? context.getResources().getString(R.string.text_tts_subscribe_on) :
                         context.getResources().getString(R.string.text_tts_subscribe_off)));
     }
@@ -1037,7 +1038,7 @@ public class Utils {
         }
         if (sShowUsernames == null && context != null) {
             try {
-                SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(context);
+                SharedPreferences pref = ProfileStore.settings(context);
                 sShowUsernames = pref.getBoolean(Preferences.PREF_GENERAL_SHOWUSERNAMES, false);
             } catch (Exception ignored) {
                 sShowUsernames = false;
@@ -1058,7 +1059,7 @@ public class Utils {
     }
 
     public static void showFilePicker(final Activity activity, final int requestCodeSystem, final int requestCodeBuiltin, final boolean folderMode, final String mimeType) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        SharedPreferences prefs = ProfileStore.settings(activity);
         String defaultManager = prefs.getString(Preferences.PREF_GENERAL_DEFAULT_FILE_MANAGER, "ask");
         if ("system".equals(defaultManager)) {
             openSystemFilePicker(activity, requestCodeSystem, folderMode, mimeType);
@@ -1083,7 +1084,7 @@ public class Utils {
         if (activity == null) {
             return;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        SharedPreferences prefs = ProfileStore.settings(activity);
         String defaultManager = prefs.getString(Preferences.PREF_GENERAL_DEFAULT_FILE_MANAGER, "ask");
         if ("system".equals(defaultManager)) {
             openSystemFilePicker(fragment, requestCodeSystem, folderMode, mimeType);
@@ -1176,7 +1177,7 @@ public class Utils {
             File downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
             return new File(downloadDir, "TT Recordings");
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String customPath = prefs.getString(Preferences.PREF_RECORDING_PATH, "");
         if (!TextUtils.isEmpty(customPath)) {
             File dir = new File(customPath);
@@ -1212,7 +1213,7 @@ public class Utils {
         if (context == null) {
             return baseDir;
         }
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         boolean createServerFolder = prefs.getBoolean(Preferences.PREF_RECORDING_CREATE_SERVER_FOLDER, false);
 
         File targetDir = baseDir;

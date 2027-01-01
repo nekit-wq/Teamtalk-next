@@ -1,4 +1,8 @@
-# TeamTalk C-API header files and libraries
+# TeamTalk C API
+
+[TeamTalk Next SDK](../../README.md) · [License](../../LICENSE.txt)
+
+TeamTalk.h defines the client API shared by the language bindings. This fork includes TT_SetMicrophoneEqualizer for microphone processing before encoding.
 
 TeamTalk.h contains the API for creating a TeamTalk client
 application.

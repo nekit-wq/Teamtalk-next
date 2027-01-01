@@ -210,6 +210,16 @@ int VideoThread::svc()
     return 0;
 }
 
+void VideoThread::QueueLatest(const media::VideoFrame& frame)
+{
+    // One external producer. Never discard an already encoded reference frame.
+    ACE_Message_Block* stale = nullptr;
+    ACE_Time_Value nowait;
+    if (this->msg_queue()->dequeue_head(stale, &nowait) >= 0)
+        stale->release();
+    QueueFrame(frame);
+}
+
 void VideoThread::QueueFrame(const media::VideoFrame& video_frame)
 {
     ACE_Message_Block* mb = VideoFrameToMsgBlock(video_frame);

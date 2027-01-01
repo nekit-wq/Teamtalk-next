@@ -1,12 +1,13 @@
 package org.nekit.ttproplus.utils;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.net.Uri;
-import androidx.preference.PreferenceManager;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
@@ -123,7 +124,7 @@ public class SoundThemeManager {
     }
 
     public static synchronized List<SoundTheme> getCustomThemes(Context context) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String json = prefs.getString(PREF_CUSTOM_THEMES_JSON, null);
         List<SoundTheme> list = new ArrayList<>();
         if (json != null && !json.trim().isEmpty()) {
@@ -177,7 +178,7 @@ public class SoundThemeManager {
     }
 
     private static synchronized void saveCustomThemes(Context context, List<SoundTheme> themes) {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        SharedPreferences prefs = ProfileStore.settings(context);
         String json = new Gson().toJson(themes);
         prefs.edit().putString(PREF_CUSTOM_THEMES_JSON, json).apply();
     }
@@ -222,7 +223,7 @@ public class SoundThemeManager {
             File themeDir = getThemeDir(context, themeId);
             deleteRecursive(themeDir);
 
-            SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+            SharedPreferences prefs = ProfileStore.settings(context);
             if (themeId.equals(prefs.getString(PREF_SOUND_PACK, "default"))) {
                 prefs.edit().putString(PREF_SOUND_PACK, "default").apply();
             }
@@ -241,11 +242,11 @@ public class SoundThemeManager {
     }
 
     public static String getActiveThemeId(Context context) {
-        return PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_SOUND_PACK, "default");
+        return ProfileStore.settings(context).getString(PREF_SOUND_PACK, "default");
     }
 
     public static void setActiveThemeId(Context context, String themeId) {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().putString(PREF_SOUND_PACK, themeId).apply();
+        ProfileStore.settings(context).edit().putString(PREF_SOUND_PACK, themeId).apply();
     }
 
     public static File getThemeDir(Context context, String themeId) {

@@ -10,6 +10,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
+        <include layout="@layout/server_switcher" />
         <!-- Container for 3 tabs -->
         <FrameLayout
             android:id="@+id/tab_content_container"
@@ -509,6 +510,18 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
 
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/manage_profiles"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="52dp"
+                        android:layout_marginTop="16dp"
+                        style="?attr/materialButtonOutlinedStyle"
+                        app:icon="@drawable/ic_pref_nickname"
+                        app:iconGravity="textStart"
+                        android:text="@string/action_profiles"
+                        android:textAllCaps="false" />
+
                     <!-- Version & Translator Info -->
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -563,13 +576,18 @@
             android:id="@+id/bottom_navigation_server_list"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="58dp"
+            android:minHeight="64dp"
             android:background="?attr/colorSurface"
             app:menu="@menu/bottom_nav_server_list"
             app:labelVisibilityMode="labeled"
+            app:itemGravity="center"
+            app:itemIconGravity="top"
+            app:activeIndicatorLabelPadding="3dp"
             app:itemIconTint="@color/selector_nav_item"
             app:itemTextColor="@color/selector_nav_item"
-            app:itemIconSize="22dp"
+            app:itemIconSize="24dp"
+            app:itemPaddingTop="0dp"
+            app:itemPaddingBottom="0dp"
             app:paddingBottomSystemWindowInsets="false"
             app:paddingTopSystemWindowInsets="false"
             app:elevation="0dp" />

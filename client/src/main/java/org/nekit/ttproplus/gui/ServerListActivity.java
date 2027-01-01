@@ -22,6 +22,9 @@
  */
 
 package org.nekit.ttproplus.gui;
+
+import org.nekit.ttproplus.data.ProfileStore;
+import org.nekit.ttproplus.backend.ServerHandoff;
 import org.nekit.ttproplus.BuildConfig;
 import org.nekit.ttproplus.R;
 
@@ -49,7 +52,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.SystemClock;
 import android.widget.Button;
-import androidx.preference.PreferenceManager;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -143,7 +145,51 @@ public class ServerListActivity extends AppCompatActivity
     private final Vector<ServerEntry> servers = new Vector<>();
 
     private static final String TAG = "bearware";
-    private static final String SERVERLIST_NAME = "serverlist";
+    private SharedPreferences serverPreferences;
+    private static final int MANAGE_PROFILES = 4628;
+    private String resumeAfterSwitch;
+    private String managerSelection;
+    private boolean listVisible;
+    private boolean changingServer;
+    private boolean profileRecreation;
+    private final Runnable renderServers = this::refreshConnections;
+
+    private void refreshConnections() {
+        TeamTalkService service = getService();
+        if (!listVisible || isFinishing() || changingServer || service == null) return;
+        if (managerSelection != null) {
+            String id = managerSelection;
+            managerSelection = null;
+            if (service.backgroundLabel(id) != null) resumeProfile(id);
+            else switchProfile(id);
+            if (changingServer) return;
+        }
+        ServerSwitcher.render(this, service, false, this::openConnection);
+        ServerHandoff request = service.switches.take();
+        if (request != null) openConnection(request.target, request.connected);
+    }
+
+    private void openConnection(String id, boolean connected) {
+        if (changingServer || isFinishing()) return;
+        if (id == null) {
+            manageProfiles(true);
+        } else if (connected) {
+            if (getService() == null || getService().backgroundLabel(id) == null) {
+                Toast.makeText(this, R.string.multi_lost, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            resumeProfile(id);
+        } else if (!new ProfileStore(this).current().equals(id)) {
+            switchProfile(id);
+        } else if (bottomNavigation != null) {
+            bottomNavigation.setSelectedItemId(R.id.nav_tab_servers);
+        }
+    }
+
+    private void manageProfiles(boolean create) {
+        startActivityForResult(new Intent(this, ProfileManagerActivity.class).putExtra("create", create), MANAGE_PROFILES);
+    }
+
     private static final int REQUEST_EDITSERVER = 1;
     private static final int REQUEST_NEWSERVER = 2;
     private static final int REQUEST_IMPORT_SERVERLIST = 3;
@@ -275,12 +321,17 @@ public class ServerListActivity extends AppCompatActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         ThemeHelper.applyTheme(this);
-        this.appliedTheme = PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.THEME_PREF_KEY, "dark");
-        this.appliedAccent = PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
+        this.appliedTheme = ProfileStore.settings(this).getString(ThemeHelper.THEME_PREF_KEY, "dark");
+        this.appliedAccent = ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
         super.onCreate(savedInstanceState);
 
         mConnection = new TeamTalkConnection(this);
 
+        if (savedInstanceState != null) {
+            resumeAfterSwitch = savedInstanceState.getString("resumeAfterSwitch");
+            managerSelection = savedInstanceState.getString("managerSelection");
+        }
+        serverPreferences = ProfileStore.servers(this);
         setContentView(R.layout.activity_server_list);
         EdgeToEdgeHelper.enableEdgeToEdge(this);
 
@@ -298,7 +349,7 @@ public class ServerListActivity extends AppCompatActivity
         AppUpdateManager.checkUpdate(this, false);
 
         // Show welcome screen on first launch
-        SharedPreferences appPrefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences appPrefs = ProfileStore.settings(this);
         if (!appPrefs.getBoolean(Preferences.PREF_WELCOME_SHOWN, false)) {
             Intent welcomeIntent = new Intent(this, WelcomeActivity.class);
             startActivity(welcomeIntent);
@@ -409,15 +460,19 @@ public class ServerListActivity extends AppCompatActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (serverPreferences != ProfileStore.servers(this)) {
+            if (!profileRecreation) recreate();
+            return;
+        }
 
-        String currentTheme = PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.THEME_PREF_KEY, "dark");
+        String currentTheme = ProfileStore.settings(this).getString(ThemeHelper.THEME_PREF_KEY, "dark");
         if (this.appliedTheme != null && !this.appliedTheme.equals(currentTheme)) {
             this.appliedTheme = currentTheme;
             recreate();
             return;
         }
 
-        String currentAccent = PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + PreferenceManager.getDefaultSharedPreferences(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
+        String currentAccent = ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue") + "_" + ProfileStore.settings(this).getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, "");
         if (this.appliedAccent != null && !this.appliedAccent.equals(currentAccent)) {
             this.appliedAccent = currentAccent;
             recreate();
@@ -434,6 +489,9 @@ public class ServerListActivity extends AppCompatActivity
             adapter.updateServers();
         }
         updateProfileUI();
+        listVisible = true;
+        changingServer = false;
+        if (mConnection.isBound() && getService() != null) getService().switches.observe(renderServers);
 
         if (mConnection.isBound()) {
             if (getService() != null && getService().getEventHandler() != null) {
@@ -481,7 +539,16 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("resumeAfterSwitch", resumeAfterSwitch);
+        outState.putString("managerSelection", managerSelection);
+    }
+
+    @Override
     protected void onPause() {
+        listVisible = false;
+        if (getService() != null) getService().switches.remove(renderServers);
         super.onPause();
         if (mConnection.isBound())
             getService().getEventHandler().unregisterListener(this);
@@ -495,9 +562,12 @@ public class ServerListActivity extends AppCompatActivity
             saveServers();
         }
 
-        Permissions.POST_NOTIFICATIONS.request(this);
+        // The setup wizard explains optional permissions before requesting them.
+        if (ProfileStore.settings(this).getBoolean(Preferences.PREF_WELCOME_SHOWN, false)) {
+            Permissions.POST_NOTIFICATIONS.request(this);
+            Permissions.RECORD_AUDIO.request(this);
+        }
         Permissions.INTERNET.request(this);
-        Permissions.RECORD_AUDIO.request(this);
         Permissions.MODIFY_AUDIO_SETTINGS.request(this);
 
         // Bind to LocalService if not already
@@ -520,7 +590,7 @@ public class ServerListActivity extends AppCompatActivity
 
         if (isFinishing() && mConnection.isBound()) {
             boolean isConnected = getClient() != null && (getClient().getFlags() & 1) != 0;
-            if (!isConnected) {
+            if (!isConnected && !getService().hasBackgroundServers()) {
                 // Unbind and stop service only if not connected to server
                 getService().resetState();
                 onServiceDisconnected(getService());
@@ -558,6 +628,13 @@ public class ServerListActivity extends AppCompatActivity
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
+        if (requestCode == MANAGE_PROFILES) {
+            if (resultCode == RESULT_OK && data != null) {
+                managerSelection = data.getStringExtra("profileId");
+                if (listVisible) refreshConnections();
+            }
+            return;
+        }
         switch (requestCode) {
             case REQUEST_NEWSERVER :
                 if(resultCode == RESULT_OK) {
@@ -664,7 +741,9 @@ public class ServerListActivity extends AppCompatActivity
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int itemId = item.getItemId();
-        if (itemId == R.id.action_newserverentry) {
+        if (itemId == R.id.action_profiles) {
+            manageProfiles(false);
+        } else if (itemId == R.id.action_newserverentry) {
             Intent edit = new Intent(this, ServerEntryActivity.class);
             startActivityForResult(edit, REQUEST_NEWSERVER);
         } else if (itemId == R.id.action_refreshserverlist) {
@@ -682,6 +761,8 @@ public class ServerListActivity extends AppCompatActivity
         } else if (itemId == R.id.action_settings) {
             Intent intent = new Intent(ServerListActivity.this, PreferencesActivity.class);
             startActivity(intent);
+        } else if (itemId == R.id.action_plugins) {
+            startActivity(new Intent(this, PluginManagerActivity.class));
         } else if (itemId == R.id.action_check_updates) {
             AppUpdateManager.checkUpdate(this, true);
         } else if (itemId == R.id.action_exit) {
@@ -714,6 +795,11 @@ public class ServerListActivity extends AppCompatActivity
 
     private void connectToServerAsync(final ServerEntry entry) {
         if (entry == null || getService() == null) return;
+        if (getService().backgroundLabel(new ProfileStore(this).current()) != null) {
+            serverentry = null;
+            manageProfiles(false);
+            return;
+        }
         this.isConnectionCancelled = false;
         this.serverentry = entry;
         getService().setServerEntry(entry);
@@ -1170,7 +1256,7 @@ public class ServerListActivity extends AppCompatActivity
 
             public void updatePing(ServerEntry entry) {
                 if (serverPing == null) return;
-                boolean showPing = PreferenceManager.getDefaultSharedPreferences(ServerListActivity.this)
+                boolean showPing = ProfileStore.settings(ServerListActivity.this)
                         .getBoolean(Preferences.PREF_DISPLAY_SHOW_PING_NO_SERVER, true);
                 if (!showPing || entry == null || entry.ipaddr == null || entry.ipaddr.trim().isEmpty()) {
                     serverPing.setVisibility(View.GONE);
@@ -1252,7 +1338,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private SharedPreferences getServerListSharedPreferences() {
-        return getSharedPreferences(SERVERLIST_NAME, MODE_PRIVATE);
+        return serverPreferences;
     }
 
     private void saveServers() {
@@ -1341,10 +1427,10 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void loadServerListAsync() {
-        if (executorService == null) return;
+        if (isFinishing() || isDestroyed() || executorService == null || executorService.isShutdown()) return;
         
         executorService.execute(() -> {
-            SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(getBaseContext());
+            SharedPreferences pref = ProfileStore.settings(getBaseContext());
 
             String urlToRead = AppInfo.getServerListURL(ServerListActivity.this,
                     pref.getBoolean(Preferences.PREF_GENERAL_OFFICIALSERVERS, true),
@@ -1358,6 +1444,7 @@ public class ServerListActivity extends AppCompatActivity
 
             final Vector<ServerEntry> finalEntries = entries;
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (finalEntries == null) {
                     showToast(getString(R.string.err_retrieve_public_server_list));
                 } else if (finalEntries.size() > 0) {
@@ -1384,7 +1471,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void checkVersionAsync() {
-        if (executorService == null) return;
+        if (isFinishing() || isDestroyed() || executorService == null || executorService.isShutdown()) return;
         
         executorService.execute(() -> {
             String urlToRead = AppInfo.getUpdateURL(ServerListActivity.this);
@@ -1418,7 +1505,7 @@ public class ServerListActivity extends AppCompatActivity
             final String finalLatestClient = latestClient;
             final String finalVersionMsg = versionMsg;
             runOnUiThread(() -> {
-                if (finalVersionMsg.length() > 0) {
+                if (!isFinishing() && !isDestroyed() && finalVersionMsg.length() > 0) {
                     showToast(getString(R.string.version_update, finalLatestClient));
                 }
             });
@@ -1444,7 +1531,14 @@ public class ServerListActivity extends AppCompatActivity
 
     @Override
     public void onServiceConnected(TeamTalkService service) {
+        if (isFinishing() || isDestroyed()) return;
         service.getEventHandler().registerOnCmdMyselfLoggedIn(this, true);
+        if (listVisible) service.switches.observe(renderServers);
+        if (resumeAfterSwitch != null) {
+            String id = resumeAfterSwitch;
+            resumeAfterSwitch = null;
+            resumeProfile(id);
+        }
 
         // Connect to server if 'serverentry' is specified.
         // Connection to server is either started here or in onResume()
@@ -1470,7 +1564,9 @@ public class ServerListActivity extends AppCompatActivity
 
     @Override
     public void onServiceDisconnected(TeamTalkService service) {
-        service.getEventHandler().unregisterListener(this);
+        if (service != null) {
+            service.getEventHandler().unregisterListener(this);
+        }
     }
 
     @Override
@@ -1782,7 +1878,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void getServerFromJoinCode(String joincode) {
-        if (executorService == null) return;
+        if (isFinishing() || isDestroyed() || executorService == null || executorService.isShutdown()) return;
 
         executorService.execute(() -> {
             String urlToRead = AppInfo.getJoinCodeUrl(ServerListActivity.this, joincode);
@@ -1882,6 +1978,9 @@ public class ServerListActivity extends AppCompatActivity
     private void setupBottomNavigation() {
         if (bottomNavigation == null) return;
         bottomNavigation.setItemActiveIndicatorEnabled(false);
+        // Move the entire row together within the bar, above the system navigation inset.
+        bottomNavigation.getMenuViewGroup().setTranslationY(
+                6 * getResources().getDisplayMetrics().density);
         bottomNavigation.setOnItemSelectedListener(item -> {
             int itemId = item.getItemId();
             if (itemId == R.id.nav_tab_servers) {
@@ -2009,13 +2108,57 @@ public class ServerListActivity extends AppCompatActivity
         }
     }
 
+    void resumeProfile(String id) {
+        if (!new ProfileStore(this).current().equals(id)) {
+            switchProfile(id);
+            return;
+        }
+        TeamTalkService service = getService();
+        if (service != null && service.restoreServer(id)) {
+            changingServer = true;
+            startActivity(new Intent(this, MainActivity.class)
+                    .putExtra(ServerEntry.KEY_SERVERNAME, service.getServerEntry().servername));
+        } else {
+            Toast.makeText(this, R.string.multi_lost, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    boolean switchProfile(String id) {
+        TeamTalkService service = getService();
+        if (service == null || getClient() == null || serverentry != null
+                || (getClient().getFlags() & dk.bearware.ClientFlag.CLIENT_CONNECTION) != 0
+                || service.isRecording() || service.isScreenSharingActive() || service.isStreamingMedia()
+                || (connectingDialog != null && connectingDialog.isShowing())) {
+            Toast.makeText(this, R.string.profiles_busy, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        service.resetState();
+        SharedPreferences previous = ProfileStore.settings(this);
+        ProfileStore store = new ProfileStore(this);
+        if (!store.select(id)) {
+            Toast.makeText(this, R.string.profiles_failed, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        service.reloadProfile(previous);
+        Toast.makeText(this, getString(R.string.profile_switched_toast, store.names().get(id)), Toast.LENGTH_SHORT).show();
+        changingServer = true;
+        if (service.backgroundLabel(id) != null) resumeAfterSwitch = id;
+        else if (bottomNavigation != null) bottomNavigation.setSelectedItemId(R.id.nav_tab_servers);
+        profileRecreation = true;
+        setIntent(new Intent(this, ServerListActivity.class));
+        recreate();
+        return true;
+    }
+
     private void setupProfileTab() {
+        findViewById(R.id.manage_profiles).setOnClickListener(v -> manageProfiles(false));
         profileHeroNickname = findViewById(R.id.profile_hero_nickname);
         profileHeroStatus = findViewById(R.id.profile_hero_status);
         profileValueNickname = findViewById(R.id.profile_value_nickname);
         profileValueStatusmsg = findViewById(R.id.profile_value_statusmsg);
         profileValueGender = findViewById(R.id.profile_value_gender);
         switchProfileGender = findViewById(R.id.switch_profile_gender);
+        switchProfileGender.setSaveEnabled(false);
         profileValueBearware = findViewById(R.id.profile_value_bearware);
         profileValueClientname = findViewById(R.id.profile_value_clientname);
 
@@ -2027,7 +2170,7 @@ public class ServerListActivity extends AppCompatActivity
 
         if (switchProfileGender != null) {
             switchProfileGender.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                PreferenceManager.getDefaultSharedPreferences(this).edit().putBoolean(Preferences.PREF_GENERAL_GENDER, isChecked).apply();
+                ProfileStore.settings(this).edit().putBoolean(Preferences.PREF_GENERAL_GENDER, isChecked).apply();
                 if (profileValueGender != null) {
                     profileValueGender.setText(isChecked ? R.string.profile_gender_female : R.string.profile_gender_male);
                 }
@@ -2059,7 +2202,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void updateProfileUI() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         String nick = prefs.getString(Preferences.PREF_GENERAL_NICKNAME, "");
         if (TextUtils.isEmpty(nick)) {
             nick = getString(R.string.pref_default_nickname);
@@ -2101,7 +2244,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void showEditNicknameDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_NICKNAME, ""));
@@ -2126,7 +2269,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void showEditStatusMsgDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_STATUSMSG, ""));
@@ -2151,7 +2294,7 @@ public class ServerListActivity extends AppCompatActivity
     }
 
     private void showEditClientNameDialog() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         final EditText input = new EditText(this);
         input.setSingleLine(true);
         input.setText(prefs.getString(Preferences.PREF_GENERAL_CLIENTNAME, ""));
@@ -2181,7 +2324,7 @@ public class ServerListActivity extends AppCompatActivity
             }
             User myself = getService().getUsers().get(Integer.valueOf(getClient().getMyUserID()));
             if (myself != null) {
-                SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+                SharedPreferences prefs = ProfileStore.settings(this);
                 String nickname = prefs.getString(Preferences.PREF_GENERAL_NICKNAME, "");
                 if (!TextUtils.isEmpty(nickname)) {
                     getClient().doChangeNickname(nickname);

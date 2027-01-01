@@ -22,6 +22,7 @@
  */
 
 #include "VpxEncoder.h"
+#include <algorithm>
 
 #include "MediaUtil.h"
 
@@ -67,6 +68,9 @@ bool VpxEncoder::Open(int width, int height, int target_bitrate, int fps)
     m_cfg.g_h = height;
     m_cfg.g_error_resilient = VPX_ERROR_RESILIENT_DEFAULT;
     m_cfg.g_threads = 4;
+    m_cfg.g_lag_in_frames = 0;
+    // Bound recovery time for packet loss and late subscribers.
+    m_cfg.kf_max_dist = std::max(1, fps);
     if(target_bitrate != 0)
         m_cfg.rc_target_bitrate = target_bitrate;
     m_cfg.g_timebase.num = 1;

@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -14,7 +16,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
-import androidx.preference.PreferenceManager;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -182,7 +183,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
         this.seekBar = findViewById(R.id.seek_bar);
         this.containerSeekBar = findViewById(R.id.container_seek_bar);
 
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getBaseContext());
+        SharedPreferences prefs = ProfileStore.settings(getBaseContext());
         this.file_path.setText(prefs.getString(PREF_LAST_MEDIA_FILE, ""));
         this.webStreamUrlTxt.setText(prefs.getString(PREF_LAST_STREAM_URL, DEFAULT_PRESETS[0].url));
         this.streamResolverUrlTxt.setText(prefs.getString(Preferences.PREF_STREAM_RESOLVER_URL, DEFAULT_STREAM_RESOLVER_URL));
@@ -201,7 +202,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
             public void onCheckedChanged(RadioGroup group, int checkedId) {
                 boolean isRadio = (checkedId == R.id.rb_mode_radio);
                 switchMode(isRadio);
-                PreferenceManager.getDefaultSharedPreferences(getBaseContext())
+                ProfileStore.settings(getBaseContext())
                         .edit().putString(PREF_LAST_STREAM_MODE, isRadio ? "radio" : "file").apply();
             }
         });
@@ -312,7 +313,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
     }
 
     private void loadCustomStations() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getBaseContext());
+        SharedPreferences prefs = ProfileStore.settings(getBaseContext());
         String json = prefs.getString(PREF_CUSTOM_STATIONS, "");
         if (!json.isEmpty()) {
             try {
@@ -347,7 +348,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
                 }
             }
         }
-        PreferenceManager.getDefaultSharedPreferences(getBaseContext())
+        ProfileStore.settings(getBaseContext())
                 .edit().putString(PREF_CUSTOM_STATIONS, arr.toString()).apply();
     }
 
@@ -448,11 +449,11 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
             Toast.makeText(this, R.string.err_stream_resolver_not_configured, Toast.LENGTH_LONG).show();
             return;
         }
-        final String configuredEndpoint = PreferenceManager.getDefaultSharedPreferences(getBaseContext())
+        final String configuredEndpoint = ProfileStore.settings(getBaseContext())
                 .getString(Preferences.PREF_STREAM_RESOLVER_URL, this.streamResolverUrlTxt.getText().toString().trim());
         final String endpoint = configuredEndpoint.isEmpty() ? DEFAULT_STREAM_RESOLVER_URL : configuredEndpoint;
         service.getServerEntry().streamResolverUrl = endpoint;
-        PreferenceManager.getDefaultSharedPreferences(getBaseContext()).edit()
+        ProfileStore.settings(getBaseContext()).edit()
                 .putString(PREF_STREAM_RESOLVER_URL, endpoint).apply();
         this.btnStream.setEnabled(false);
         new Thread(() -> {
@@ -535,7 +536,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
         String filePath = this.file_path.getText().toString();
         String webUrl = this.webStreamUrlTxt.getText().toString();
         String resolverUrl = this.streamResolverUrlTxt.getText().toString();
-        PreferenceManager.getDefaultSharedPreferences(getBaseContext()).edit()
+        ProfileStore.settings(getBaseContext()).edit()
                 .putString(PREF_LAST_MEDIA_FILE, filePath)
                 .putString(PREF_LAST_STREAM_URL, webUrl)
                 .putString(PREF_STREAM_RESOLVER_URL, resolverUrl)
@@ -753,7 +754,7 @@ public class StreamMediaActivity extends AppCompatActivity implements TeamTalkCo
             String selectedPath = data.getStringExtra(CustomFilePickerActivity.EXTRA_FILE_PATH);
             if (selectedPath != null && !selectedPath.isEmpty()) {
                 this.file_path.setText(selectedPath);
-                PreferenceManager.getDefaultSharedPreferences(getBaseContext())
+                ProfileStore.settings(getBaseContext())
                         .edit().putString(PREF_LAST_MEDIA_FILE, selectedPath).apply();
                 loadMediaFileInfo(selectedPath);
                 this.playlistUris.clear();

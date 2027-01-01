@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -19,7 +21,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
-import androidx.preference.PreferenceManager;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.nekit.ttproplus.R;
 
@@ -64,7 +65,7 @@ public class AccentColorPreference extends Preference {
     }
 
     private void updateSummaryAndState() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(getContext());
+        SharedPreferences prefs = ProfileStore.settings(getContext());
         selectedKey = prefs.getString(ThemeHelper.ACCENT_COLOR_PREF_KEY, "blue");
         selectedCustomHex = prefs.getString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, null);
 
@@ -231,7 +232,7 @@ public class AccentColorPreference extends Preference {
                         return;
                     }
 
-                    SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+                    SharedPreferences prefs = ProfileStore.settings(context);
                     prefs.edit()
                             .putString(ThemeHelper.ACCENT_COLOR_PREF_KEY, tempKey[0])
                             .putString(ThemeHelper.ACCENT_COLOR_CUSTOM_HEX_KEY, tempCustomHex[0])

@@ -56,21 +56,172 @@ extends BaseExpandableListAdapter
 implements ClientEventListener.OnUserStateChangeListener,
 ClientEventListener.OnUserVideoCaptureListener,
 ClientEventListener.OnUserMediaFileVideoListener,
+ClientEventListener.OnStreamMediaFileListener,
 ClientEventListener.OnUserDesktopWindowListener {
 	
     public static final String TAG = "bearware";
 
     private final LayoutInflater inflater;
 
-    TeamTalkService ttservice;
+    volatile TeamTalkService ttservice;
     Context context;
-    static final int DESKTOP_SESSION   	= 0x00001000,
-    				 WEBCAM_SESSION    	= 0x00002000,
-    				 MEDIAFILE_SESSION 	= 0x00004000,
-    				 
-    				 USERID_MASK 		= 0xFFF;
-    
-    final Object lock = new Object();
+    static final int DESKTOP_SESSION = 0x00010000;
+    static final int WEBCAM_SESSION = 0x00020000;
+    static final int MEDIAFILE_SESSION = 0x00040000;
+    static final int USERID_MASK = 0xffff;
+
+    private org.nekit.ttproplus.gui.StreamOverlay overlay;
+    private final java.util.Set<Integer> dismissed = new java.util.HashSet<>();
+    private int selected;
+    private boolean visible = true;
+    private boolean autoShow;
+    private int generation;
+
+    public void attachPlayer(android.app.Activity activity) {
+        overlay = new org.nekit.ttproplus.gui.StreamOverlay(activity, () -> {
+            dismissed.add(selected);
+            hidePlayer();
+        });
+    }
+
+    public void setVisible(boolean value) {
+        visible = value;
+        autoShow = ProfileStore.settings(context)
+                .getBoolean("stream_auto", true);
+        if (!visible) {
+            hidePlayer();
+            invalidateFrames();
+        } else {
+            for (int i = 0; i < display_users.size(); i++) frameAvailable(display_users.keyAt(i));
+        }
+    }
+
+    private void hidePlayer() {
+        if (media_sessions.indexOfKey(selected) < 0) spare.remove(selected);
+        playerFrame = null;
+        selected = 0;
+        if (overlay != null) overlay.hide();
+    }
+
+    public void enterPictureInPicture() {
+        if (overlay != null && playerFrame != null) overlay.enter(false);
+    }
+
+    public void onPipChanged(boolean enabled) {
+        if (overlay != null) overlay.onPipChanged(enabled);
+    }
+
+    public boolean collapsePlayer() {
+        return overlay != null && overlay.back();
+    }
+
+    private void showPlayer(int id) {
+        User user = display_users.get(id);
+        if (user == null || overlay == null || !visible) return;
+        hidePlayer();
+        selected = id;
+        dismissed.remove(id);
+        overlay.show(Utils.getDisplayName(context, user));
+        overlay.frame(media_sessions.get(id));
+        if (id != WEBCAM_SESSION) updateUserBitmap(id);
+    }
+
+    private void frameAvailable(int id) {
+        if (!visible) return;
+        if (autoShow && selected == 0 && !dismissed.contains(id)) showPlayer(id);
+        if (selected == id || media_sessions.indexOfKey(id) >= 0) updateUserBitmap(id);
+    }
+
+    private boolean localSession(int id) {
+        if (ttservice == null || !visible) return false;
+        if (display_users.get(id) == null) {
+            User myself = ttservice.getUsers().get(ttservice.getTTInstance().getMyUserID());
+            if (myself == null) return false;
+            display_users.put(id, myself);
+            notifyDataSetChanged();
+        }
+        return true;
+    }
+
+    public void cameraPreview(int width, int height, byte[] rgba) {
+        if (!localSession(WEBCAM_SESSION)) return;
+        if (autoShow && selected == 0 && !dismissed.contains(WEBCAM_SESSION)) showPlayer(WEBCAM_SESSION);
+        boolean expanded = media_sessions.indexOfKey(WEBCAM_SESSION) >= 0;
+        if (!expanded && selected != WEBCAM_SESSION) return;
+        Bitmap image = spare.get(WEBCAM_SESSION);
+        if (image == null || image.getWidth() != width || image.getHeight() != height)
+            image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        image.copyPixelsFromBuffer(ByteBuffer.wrap(rgba));
+        spare.put(WEBCAM_SESSION, expanded ? media_sessions.get(WEBCAM_SESSION) : playerFrame);
+        if (expanded) {
+            media_sessions.put(WEBCAM_SESSION, image);
+            notifyDataSetChanged();
+        }
+        if (selected == WEBCAM_SESSION) {
+            playerFrame = image;
+            overlay.frame(image);
+        }
+    }
+
+    private void endLocal(int id) {
+        ended(id);
+        display_users.remove(id);
+        media_sessions.remove(id);
+        notifyDataSetChanged();
+    }
+
+    public void endLocalCamera() {
+        endLocal(WEBCAM_SESSION);
+    }
+
+    @Override
+    public void onStreamMediaFile(dk.bearware.MediaFileInfo info) {
+        switch (info.nStatus) {
+            case dk.bearware.MediaFileStatus.MFS_CLOSED:
+            case dk.bearware.MediaFileStatus.MFS_ERROR:
+            case dk.bearware.MediaFileStatus.MFS_ABORTED:
+            case dk.bearware.MediaFileStatus.MFS_FINISHED:
+                endLocal(MEDIAFILE_SESSION);
+        }
+    }
+
+    public void removeUser(int uid) {
+        for (int kind : new int[]{DESKTOP_SESSION, WEBCAM_SESSION, MEDIAFILE_SESSION}) {
+            int id = uid | kind;
+            display_users.remove(id);
+            media_sessions.remove(id);
+            ended(id);
+        }
+        notifyDataSetChanged();
+    }
+
+    private void ended(int id) {
+        if (extracting == id) generation++;
+        if (selected == id) hidePlayer();
+        dismissed.remove(id);
+        updatequeue.remove((Integer)id);
+        spare.remove(id);
+    }
+
+    private void invalidateFrames() {
+        generation++;
+        updatequeue.clear();
+        spare.clear();
+    }
+
+    public void resetStreams() {
+        hidePlayer();
+        invalidateFrames();
+        dismissed.clear();
+        display_users.clear();
+        media_sessions.clear();
+        notifyDataSetChanged();
+    }
+
+    public void dispose() {
+        if (ttservice != null) clearTeamTalkService(ttservice);
+        imageExecutor.shutdownNow();
+    }
     SparseArray<User> display_users = new SparseArray<>();
     SparseArray<Bitmap> media_sessions = new SparseArray<>();
 
@@ -80,10 +231,10 @@ ClientEventListener.OnUserDesktopWindowListener {
     }
 
     public void setTeamTalkService(TeamTalkService service) {
-        display_users.clear();
-        media_sessions.clear();
+        resetStreams();
         ttservice = service;
 
+        service.getEventHandler().registerOnStreamMediaFile(this, true);
         service.getEventHandler().registerOnUserStateChange(this, true);
         service.getEventHandler().registerOnUserVideoCapture(this, true);
         service.getEventHandler().registerOnUserMediaFileVideo(this, true);
@@ -98,37 +249,22 @@ ClientEventListener.OnUserDesktopWindowListener {
             if((user.uUserState & UserState.USERSTATE_VIDEOCAPTURE) == UserState.USERSTATE_VIDEOCAPTURE)
                 display_users.put(user.nUserID | WEBCAM_SESSION, user);
         }
+        if (visible && overlay != null) setVisible(true);
     }
 
     public void clearTeamTalkService(TeamTalkService service) {
-        display_users.clear();
-        for (int i = 0; i < media_sessions.size(); i++) {
-            Bitmap b = media_sessions.valueAt(i);
-            if (b != null && !b.isRecycled()) {
-                b.recycle();
-            }
-        }
-        media_sessions.clear();
-
         service.getEventHandler().unregisterListener(this);
-        
-        synchronized (updatequeue) {
-            updatequeue.clear();
-            updatequeue.notifyAll();
-        }
+        ttservice = null;
+        resetStreams();
     }
 
     @Override
     public void onGroupCollapsed(int groupPosition) {
         int userid = (int) getGroupId(groupPosition);
-        Bitmap bmp = media_sessions.get(userid);
-        if (bmp != null && !bmp.isRecycled()) {
-            bmp.recycle();
-        }
         media_sessions.delete(userid);
-
-        synchronized (updatequeue) {
-            updatequeue.removeFirstOccurrence(userid);
+        if (selected != userid) {
+            spare.remove(userid);
+            updatequeue.remove((Integer)userid);
         }
         super.onGroupCollapsed(groupPosition);
     }
@@ -179,9 +315,9 @@ ClientEventListener.OnUserDesktopWindowListener {
         }
 
         Bitmap bmp = media_sessions.get(userid);
-        if (bmp != null) {
-            holder.desktop.setImageBitmap(bmp);
-        }
+        holder.desktop.setImageBitmap(bmp);
+        holder.desktop.setOnClickListener(v -> showPlayer(userid));
+        holder.desktop.setContentDescription(context.getString(R.string.stream_open));
         return convertView;
     }
 
@@ -269,132 +405,97 @@ ClientEventListener.OnUserDesktopWindowListener {
     private final java.util.concurrent.ExecutorService imageExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean isUpdating = false;
+    private int extracting;
 
-    public void updateUserBitmap(int userid) {
-        synchronized (updatequeue) {
-            if (!updatequeue.contains(userid)) {
-                updatequeue.add(userid);
-            }
-            if (!isUpdating) {
-                isUpdating = true;
-                scheduleNextImageExtract();
-            }
-        }
+    // Queue and bitmap ownership stay on the main thread. The worker writes only to a spare.
+    private final SparseArray<Bitmap> spare = new SparseArray<>();
+
+    public void updateUserBitmap(int id) {
+        if (id == WEBCAM_SESSION || ttservice == null || imageExecutor.isShutdown()) return;
+        if (!updatequeue.contains(id)) updatequeue.add(id);
+        if (!isUpdating) scheduleNextImageExtract();
     }
 
     private void scheduleNextImageExtract() {
+        isUpdating = false;
+        extracting = 0;
+        if (updatequeue.isEmpty() || imageExecutor.isShutdown()) return;
+        int id = updatequeue.removeFirst();
+        extracting = id;
+        int epoch = generation;
+        Bitmap target = spare.get(id);
+        spare.remove(id);
+        isUpdating = true;
         imageExecutor.execute(() -> {
-            int userid = 0;
-            synchronized (updatequeue) {
-                if (!updatequeue.isEmpty()) {
-                    userid = updatequeue.removeFirst();
-                } else {
-                    isUpdating = false;
-                    return;
-                }
+            Bitmap result = null;
+            try {
+                result = extractUserBitmap(id, target);
+            } catch (RuntimeException error) {
+                Log.w(TAG, "Cannot read video frame", error);
             }
-
-            if (userid > 0) {
-                Bitmap prevBmp = media_sessions.get(userid);
-                Bitmap bmp = extractUserBitmap(userid, prevBmp);
-                final int finalUserId = userid;
-                final Bitmap finalBmp = bmp;
-
-                mainHandler.post(() -> {
-                    if (finalBmp != null && media_sessions.indexOfKey(finalUserId) >= 0) {
-                        media_sessions.put(finalUserId, finalBmp);
+            Bitmap image = result;
+            mainHandler.post(() -> {
+                if (epoch == generation && image != null) {
+                    if (media_sessions.indexOfKey(id) >= 0) {
+                        spare.put(id, media_sessions.get(id));
+                        media_sessions.put(id, image);
                         notifyDataSetChanged();
                     }
-                    scheduleNextImageExtract();
-                });
-            } else {
-                synchronized (updatequeue) {
-                    if (!updatequeue.isEmpty()) {
-                        scheduleNextImageExtract();
-                    } else {
-                        isUpdating = false;
+                    if (selected == id) {
+                        if (media_sessions.indexOfKey(id) < 0) spare.put(id, playerFrame);
+                        playerFrame = image;
+                        overlay.frame(image);
                     }
                 }
-            }
+                scheduleNextImageExtract();
+            });
         });
     }
 
-    public Bitmap extractUserBitmap(int userid, Bitmap prev_bmp) {
-    	
-    	switch(userid & ~USERID_MASK) {
-    	case DESKTOP_SESSION : {
-    		userid &= USERID_MASK;
-    		
-    		DesktopWindow wnd = ttservice.getTTInstance().acquireUserDesktopWindowEx(userid,
-    				BitmapFormat.BMP_RGB32);
-    		// TODO: only RGB32 support for now 
-    		if(wnd == null || wnd.bmpFormat != BitmapFormat.BMP_RGB32)
-    			return null;
+    private Bitmap playerFrame;
 
-    		if(prev_bmp != null) {
-    			// create new bitmap if size 
-    			if(prev_bmp.getWidth() != wnd.nWidth || prev_bmp.getHeight() != wnd.nHeight)
-    				prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-    		}
-    		else {
-    			prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-    		}
-
-    		prev_bmp.copyPixelsFromBuffer(ByteBuffer.wrap(wnd.frameBuffer));
-
-    		return prev_bmp;
-    	}
-    	case MEDIAFILE_SESSION : {
-    		userid &= USERID_MASK;
-    		
-            VideoFrame wnd = ttservice.getTTInstance().acquireUserMediaVideoFrame(userid);
-            
-            if(wnd == null) {
-                return null;
+    public Bitmap extractUserBitmap(int id, Bitmap previous) {
+        TeamTalkService service = ttservice;
+        if (service == null) return null;
+        dk.bearware.TeamTalkBase client = service.getTTInstance();
+        int uid = id & USERID_MASK;
+        int width, height;
+        byte[] pixels;
+        if ((id & ~USERID_MASK) == DESKTOP_SESSION) {
+            DesktopWindow window = client.acquireUserDesktopWindowEx(uid, BitmapFormat.BMP_RGB32);
+            if (window == null || window.bmpFormat != BitmapFormat.BMP_RGB32) return null;
+            width = window.nWidth;
+            height = window.nHeight;
+            pixels = window.frameBuffer;
+        } else {
+            boolean live = (id & ~USERID_MASK) == WEBCAM_SESSION;
+            VideoFrame frame = live ? client.acquireUserVideoCaptureFrame(uid) : client.acquireUserMediaVideoFrame(uid);
+            // Decode reference frames in order, drawing only the newest. Bound work per user.
+            for (int i = 0; live && frame != null && i < 2; i++) {
+                VideoFrame newer = client.acquireUserVideoCaptureFrame(uid);
+                if (newer == null) break;
+                frame = newer;
             }
-            
-            if(prev_bmp != null) {
-                // create new bitmap if size 
-                if(prev_bmp.getWidth() != wnd.nWidth || prev_bmp.getHeight() != wnd.nHeight)
-                    prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-            }
-            else {
-                prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-            }
-            
-            prev_bmp.copyPixelsFromBuffer(ByteBuffer.wrap(wnd.frameBuffer));
-            
-            return prev_bmp;
-    	}
-    	case WEBCAM_SESSION : {
-    		userid &= USERID_MASK;
-    		
-            VideoFrame wnd = ttservice.getTTInstance().acquireUserVideoCaptureFrame(userid);
-            
-            if(wnd == null) {
-                return null;
-            }
-            
-            if(prev_bmp != null) {
-                // create new bitmap if size 
-                if(prev_bmp.getWidth() != wnd.nWidth || prev_bmp.getHeight() != wnd.nHeight)
-                    prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-            }
-            else {
-                prev_bmp = Bitmap.createBitmap(wnd.nWidth, wnd.nHeight, Bitmap.Config.ARGB_8888);
-            }
-            
-            prev_bmp.copyPixelsFromBuffer(ByteBuffer.wrap(wnd.frameBuffer));
-            
-            return prev_bmp;
-    	}
-    	default : {
-    		Log.e(TAG, "Unknown media session");
-    		return null;
-    	}
-    	}
+            if (frame == null) return null;
+            width = frame.nWidth;
+            height = frame.nHeight;
+            pixels = frame.frameBuffer;
+        }
+        long count = (long) width * height;
+        if (width <= 0 || height <= 0 || count > 3840L * 2160 || pixels == null
+                || pixels.length < count * 4) return null;
+        if (previous == null || previous.getWidth() != width || previous.getHeight() != height
+                || !previous.isMutable() || previous.getConfig() != Bitmap.Config.ARGB_8888)
+            previous = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        // The VP8 decoder returns BGRA. Android ARGB_8888 stores RGBA bytes.
+        if ((id & ~USERID_MASK) != DESKTOP_SESSION) {
+            org.nekit.ttproplus.utils.VideoPixels.bgraToRgba(pixels, (int) count);
+        }
+        previous.setHasAlpha(false);
+        previous.copyPixelsFromBuffer(ByteBuffer.wrap(pixels));
+        return previous;
     }
-    
+
 	@Override
 	public void onUserStateChange(User user) {
 		int ms_size = media_sessions.size();
@@ -403,6 +504,7 @@ ClientEventListener.OnUserDesktopWindowListener {
 		//desktop session
 		int userid = user.nUserID | DESKTOP_SESSION;
 		if((user.uUserState & UserState.USERSTATE_DESKTOP) == 0) {
+			ended(userid);
 			display_users.remove(userid);
 			media_sessions.remove(userid);
 		}
@@ -413,6 +515,7 @@ ClientEventListener.OnUserDesktopWindowListener {
 		//media file session
 		userid = user.nUserID | MEDIAFILE_SESSION;
 		if((user.uUserState & UserState.USERSTATE_MEDIAFILE_VIDEO) == 0) {
+			ended(userid);
 			display_users.remove(userid);
 			media_sessions.remove(userid);
 		}
@@ -423,6 +526,7 @@ ClientEventListener.OnUserDesktopWindowListener {
 		//vidcap session
 		userid = user.nUserID | WEBCAM_SESSION;
 		if((user.uUserState & UserState.USERSTATE_VIDEOCAPTURE) == 0) {
+			ended(userid);
 			display_users.remove(userid);
 			media_sessions.remove(userid);
 			Log.d(TAG, "Remove webcam session #" + user.nUserID);
@@ -438,26 +542,21 @@ ClientEventListener.OnUserDesktopWindowListener {
 
 	@Override
 	public void onUserVideoCapture(int nUserID, int nStreamID) {
-        //only update if user is expanded (bitmap is being displayed)
 		int session_id = nUserID | WEBCAM_SESSION;
-        if(media_sessions.indexOfKey(session_id) >= 0)
-            updateUserBitmap(session_id);
+        frameAvailable(session_id);
 	}
 
 	@Override
 	public void onUserMediaFileVideo(int nUserID, int nStreamID) {
-        //only update if user is expanded (bitmap is being displayed)
-		int session_id = nUserID | MEDIAFILE_SESSION;
-        if(media_sessions.indexOfKey(session_id) >= 0)
-            updateUserBitmap(session_id);
+		if (nUserID == 0 && !localSession(MEDIAFILE_SESSION)) return;
+        int session_id = nUserID | MEDIAFILE_SESSION;
+        frameAvailable(session_id);
 	}
 
 	@Override
 	public void onUserDesktopWindow(int nUserID, int nStreamID) {
-        //only update if user is expanded (bitmap is being displayed)
 		int session_id = nUserID | DESKTOP_SESSION;
-        if(media_sessions.indexOfKey(session_id) >= 0)
-            updateUserBitmap(session_id);
+        frameAvailable(session_id);
 	}
 
 }

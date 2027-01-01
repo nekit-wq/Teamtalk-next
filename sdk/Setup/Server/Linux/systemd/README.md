@@ -1,4 +1,8 @@
-# TeamTalk 5 systemd service for Debian 9
+# TeamTalk Standard on Debian 9 with systemd
+
+[SDK guide](../../../../README.md) · [License](../../../../LICENSE.txt)
+
+Use this procedure for the Standard server on hosts managed by systemd. Check the service executable and configuration path before enabling startup.
 
 Here's the instruction for installing the TeamTalk 5 daemon on Debian
 9.

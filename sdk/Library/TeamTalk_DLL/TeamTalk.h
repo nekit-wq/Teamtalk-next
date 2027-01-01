@@ -5287,6 +5287,11 @@ extern "C" {
     TEAMTALKDLL_API TTBOOL TT_StartVideoCaptureTransmission(IN TTInstance* lpTTInstance,
                                                             IN const VideoCodec* lpVideoCodec);
 
+    /** External top-to-bottom I420 frames. A positive token owns one video stream. */
+    TEAMTALKDLL_API INT32 TT_StartExternalVideo(TTInstance*, INT32, INT32, INT32, INT32, INT32, TTBOOL);
+    TEAMTALKDLL_API TTBOOL TT_SubmitExternalVideo(TTInstance*, INT32, char*, INT32);
+    TEAMTALKDLL_API TTBOOL TT_StopExternalVideo(TTInstance*, INT32);
+
     /**
      * @brief Stop transmitting from video capture device.
      *

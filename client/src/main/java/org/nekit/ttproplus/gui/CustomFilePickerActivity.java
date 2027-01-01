@@ -1,5 +1,7 @@
 package org.nekit.ttproplus.gui;
 
+import org.nekit.ttproplus.data.ProfileStore;
+
 import android.Manifest;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import android.content.Context;
@@ -11,7 +13,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
-import androidx.preference.PreferenceManager;
 import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
@@ -97,7 +98,7 @@ public class CustomFilePickerActivity extends AppCompatActivity {
         setContentView(R.layout.activity_custom_file_picker);
         EdgeToEdgeHelper.enableEdgeToEdge(this);
 
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        SharedPreferences prefs = ProfileStore.settings(this);
         currentSortMode = prefs.getInt(PREF_SORT_MODE, SORT_NAME_ASC);
 
         txtCurrentPath = findViewById(R.id.txt_current_path);
@@ -236,7 +237,7 @@ public class CustomFilePickerActivity extends AppCompatActivity {
             @Override
             public void onClick(DialogInterface dialog, int which) {
                 currentSortMode = which;
-                PreferenceManager.getDefaultSharedPreferences(CustomFilePickerActivity.this)
+                ProfileStore.settings(CustomFilePickerActivity.this)
                         .edit()
                         .putInt(PREF_SORT_MODE, currentSortMode)
                         .apply();

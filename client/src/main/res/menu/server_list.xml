@@ -44,4 +44,11 @@
         app:showAsAction="never"
         android:title="@string/action_exit"/>
 
+    <item
+        android:id="@id/action_plugins"
+        android:orderInCategory="800"
+        android:title="@string/action_plugins"
+        app:showAsAction="never" />
+    <item android:id="@+id/action_profiles" android:title="@string/action_profiles"
+        android:orderInCategory="19" app:showAsAction="never" />
 </menu>

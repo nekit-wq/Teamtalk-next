@@ -50,6 +50,7 @@ public class PluginManager {
     private static volatile PluginManager instance;
 
     private Context appContext;
+    private volatile java.lang.ref.WeakReference<android.app.Activity> uiActivityRef;
     private TeamTalkService currentService;
     private Handler mainHandler;
     private final ScheduledExecutorService executorService = Executors.newScheduledThreadPool(4);
@@ -101,6 +102,7 @@ public class PluginManager {
         }
 
         ensurePluginDirectories();
+        PythonEngine.setBridgeHandler(new PythonBridge(this));
         if (plugins.isEmpty()) {
             loadAllPlugins();
         }
@@ -118,6 +120,18 @@ public class PluginManager {
     }
 
     public Context getContext() {
+        return appContext;
+    }
+
+    public void setCurrentActivity(android.app.Activity activity) {
+        this.uiActivityRef = activity != null ? new java.lang.ref.WeakReference<>(activity) : null;
+    }
+
+    public Context getUiContext() {
+        android.app.Activity act = uiActivityRef != null ? uiActivityRef.get() : null;
+        if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+            return act;
+        }
         return appContext;
     }
 
@@ -180,43 +194,120 @@ public class PluginManager {
      */
     public synchronized void loadAllPlugins() {
         Log.i(TAG, "Scanning for plugins...");
-        List<File> pluginFiles = new ArrayList<>();
+        List<File> pluginTargets = new ArrayList<>();
 
         File internalDir = getInternalPluginsDir();
-        if (internalDir != null && internalDir.isDirectory()) {
-            File[] files = internalDir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (isPluginFile(f)) pluginFiles.add(f);
-                }
-            }
-        }
+        scanDirectoryForPlugins(internalDir, pluginTargets);
 
         File externalDir = getExternalPluginsDir();
-        if (externalDir != null && externalDir.isDirectory()) {
-            File[] files = externalDir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (isPluginFile(f) && !pluginFiles.contains(f)) pluginFiles.add(f);
-                }
-            }
+        if (externalDir != null && !externalDir.equals(internalDir)) {
+            scanDirectoryForPlugins(externalDir, pluginTargets);
         }
 
-        for (File f : pluginFiles) {
+        for (File f : pluginTargets) {
             try {
-                loadPluginFromFile(f);
+                if (f.isDirectory()) {
+                    loadPluginFromFolder(f);
+                } else {
+                    loadPluginFromFile(f);
+                }
             } catch (Throwable t) {
-                Log.e(TAG, "Failed to load plugin from file: " + f.getName(), t);
+                Log.e(TAG, "Failed to load plugin from: " + f.getName(), t);
             }
         }
 
         notifyListeners();
     }
 
+    private void scanDirectoryForPlugins(File dir, List<File> out) {
+        if (dir == null || !dir.isDirectory()) return;
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isFile() && isPluginFile(f)) {
+                if (!out.contains(f)) out.add(f);
+            } else if (f.isDirectory() && isPluginFolder(f)) {
+                if (!out.contains(f)) out.add(f);
+            }
+        }
+    }
+
     private boolean isPluginFile(File f) {
         if (f == null || !f.isFile()) return false;
         String name = f.getName().toLowerCase();
-        return name.endsWith(".jar") || name.endsWith(".dex") || name.endsWith(".apk");
+        return name.endsWith(".plugin") || name.endsWith(".jar") || name.endsWith(".dex") || name.endsWith(".apk");
+    }
+
+    private boolean isPluginFolder(File dir) {
+        if (dir == null || !dir.isDirectory()) return false;
+        String name = dir.getName();
+        if (name.endsWith("_data") || "active_plugins".equals(name) || name.startsWith(".")) return false;
+        return findEntryFileInFolder(dir) != null;
+    }
+
+    private File findEntryFileInFolder(File dir) {
+        String[] candidates = {
+                "main.plugin",
+                "plugin.plugin",
+                dir.getName() + ".plugin",
+                "plugin.py",
+                "main.py",
+                "__init__.py"
+        };
+        for (String c : candidates) {
+            File f = new File(dir, c);
+            if (f.exists() && f.isFile()) return f;
+        }
+        File[] list = dir.listFiles();
+        if (list != null) {
+            for (File f : list) {
+                if (f.isFile() && f.getName().toLowerCase().endsWith(".plugin")) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Loads a folder-based Python plugin (containing .plugin/.py + optional assets/submodules).
+     */
+    public synchronized PluginContainer loadPluginFromFolder(File dir) throws Exception {
+        if (dir == null || !dir.isDirectory()) {
+            throw new IllegalArgumentException("Plugin folder does not exist");
+        }
+        File entry = findEntryFileInFolder(dir);
+        if (entry == null) {
+            throw new IllegalStateException("No .plugin entry file found in folder: " + dir.getName());
+        }
+        return loadPythonPlugin(entry, dir, dir.getName());
+    }
+
+    private synchronized PluginContainer loadPythonPlugin(File entryFile, File sourceFile, String fallbackId) throws Exception {
+        PluginInfo info = PythonPlugin.parseMetadata(entryFile, fallbackId);
+        if (plugins.containsKey(info.getId())) {
+            unloadPlugin(info.getId());
+        }
+
+        PythonPlugin pyPlugin = new PythonPlugin(entryFile, entryFile.getParentFile(), info);
+        PluginContainer container = new PluginContainer(info, pyPlugin, PluginManager.class.getClassLoader(), sourceFile);
+        plugins.put(info.getId(), container);
+
+        PluginContext pluginContext = createPluginContext(container);
+        try {
+            pyPlugin.onLoad(pluginContext);
+        } catch (Throwable t) {
+            container.setLastError("on_plugin_load failed: " + t.getMessage());
+            Log.e(TAG, "Error in onLoad for Python plugin " + info.getId(), t);
+        }
+
+        boolean shouldEnable = isPluginEnabled(info.getId());
+        if (shouldEnable && container.getLastError() == null) {
+            enablePlugin(info.getId());
+        }
+
+        Log.i(TAG, "Python plugin loaded: " + info + " (enabled=" + container.isEnabled() + ")");
+        return container;
     }
 
     /**
@@ -225,6 +316,13 @@ public class PluginManager {
     public synchronized PluginContainer loadPluginFromFile(File file) throws Exception {
         if (!file.exists()) {
             throw new IllegalArgumentException("Plugin file does not exist: " + file.getAbsolutePath());
+        }
+        if (file.isDirectory()) {
+            return loadPluginFromFolder(file);
+        }
+        String lower = file.getName().toLowerCase();
+        if (lower.endsWith(".plugin") || lower.endsWith(".py")) {
+            return loadPythonPlugin(file, file, null);
         }
 
         PluginInfo info = readPluginInfo(file);
@@ -475,8 +573,11 @@ public class PluginManager {
         }
 
         String safeName = new File(fileName).getName();
-        if (!safeName.toLowerCase().endsWith(".jar") && !safeName.toLowerCase().endsWith(".dex") && !safeName.toLowerCase().endsWith(".apk") && !safeName.toLowerCase().endsWith(".zip")) {
-            safeName += ".jar";
+        String lowerName = safeName.toLowerCase();
+        if (!lowerName.endsWith(".plugin") && !lowerName.endsWith(".py")
+                && !lowerName.endsWith(".jar") && !lowerName.endsWith(".dex")
+                && !lowerName.endsWith(".apk") && !lowerName.endsWith(".zip")) {
+            safeName += ".plugin";
         }
 
         File destFile = new File(targetDir, safeName);
@@ -508,8 +609,7 @@ public class PluginManager {
         unloadPlugin(pluginId);
 
         if (sourceFile != null && sourceFile.exists()) {
-            sourceFile.setWritable(true);
-            sourceFile.delete();
+            PythonBridge.deleteRecursive(sourceFile);
         }
 
         if (appContext != null) {
@@ -725,6 +825,38 @@ public class PluginManager {
                 }
             }
         };
+    }
+
+    public void registerCommandForPlugin(PluginContainer container, String command, PluginCommandHandler handler) {
+        if (container != null && command != null && handler != null) {
+            String clean = command.toLowerCase().trim();
+            if (clean.startsWith("/")) clean = clean.substring(1);
+            commands.put(clean, handler);
+            container.addRegisteredCommand(clean);
+        }
+    }
+
+    public void unregisterCommandForPlugin(PluginContainer container, String command) {
+        if (command != null) {
+            String clean = command.toLowerCase().trim();
+            if (clean.startsWith("/")) clean = clean.substring(1);
+            commands.remove(clean);
+        }
+    }
+
+    public void registerActionForPlugin(PluginContainer container, PluginAction action) {
+        if (container != null && action != null && action.getId() != null) {
+            actions.put(action.getId(), action);
+            container.addRegisteredAction(action.getId());
+        }
+    }
+
+    public void scheduleAsync(Runnable task, long delayMs) {
+        if (delayMs <= 0) {
+            executorService.execute(task);
+        } else {
+            executorService.schedule(task, delayMs, TimeUnit.MILLISECONDS);
+        }
     }
 
     // -------------------------------------------------------------
